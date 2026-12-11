@@ -73,3 +73,26 @@ class StaffOut(BaseModel):
     phone: Optional[str]
     staff_role: str
     desk_number: Optional[str]
+
+# --- Token Schemas (Phase 2) ---
+class TokenBookRequest(BaseModel):
+    doctor_id: int
+
+
+class TokenOut(BaseModel):
+    id: int
+    token_uuid: str
+    token_number: str
+    patient_id: int
+    patient_name: str
+    doctor_id: int
+    doctor_name: str
+    department: str
+    room_number: Optional[str]
+    booking_type: str
+    priority_code: str
+    status: str
+    queue_position: Optional[int]
+    estimated_wait_mins: int
+    booked_date: str
+    created_at: str

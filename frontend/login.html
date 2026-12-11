@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MediQ — Patient Login & Registration</title>
+    <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+    <nav class="navbar">
+        <span class="brand">MediQ OPD</span>
+        <span style="color: var(--muted); font-size: 0.9rem;">Digital Queue & Token Portal</span>
+    </nav>
+
+    <div class="auth-box">
+        <div class="tabs">
+            <button class="tab-btn active" id="tab-login" onclick="switchTab('login')">Sign In</button>
+            <button class="tab-btn" id="tab-register" onclick="switchTab('register')">Patient Register</button>
+        </div>
+
+        <div id="error-box" class="alert"></div>
+
+        <!-- Login Form -->
+        <form id="login-form" onsubmit="handleLogin(event)">
+            <div class="form-group">
+                <label>Email Address</label>
+                <input type="email" id="login-email" required placeholder="you@example.com" />
+            </div>
+            <div class="form-group">
+                <label>Password</label>
+                <input type="password" id="login-password" required placeholder="••••••••" />
+            </div>
+            <button type="submit" class="btn btn-full">Sign In</button>
+        </form>
+
+        <!-- Patient Registration Form -->
+        <form id="register-form" class="hidden" onsubmit="handleRegister(event)">
+            <div class="form-group">
+                <label>Full Name</label>
+                <input type="text" id="reg-name" required placeholder="e.g., Arjun Nair" />
+            </div>
+            <div class="form-group">
+                <label>Email Address</label>
+                <input type="email" id="reg-email" required placeholder="arjun@example.com" />
+            </div>
+            <div class="form-group">
+                <label>Phone Number</label>
+                <input type="tel" id="reg-phone" required placeholder="9876543210" />
+            </div>
+            <div style="display: flex; gap: 0.75rem;">
+                <div class="form-group" style="flex: 1;">
+                    <label>Age</label>
+                    <input type="number" id="reg-age" min="0" max="120" required placeholder="32" />
+                </div>
+                <div class="form-group" style="flex: 1;">
+                    <label>Gender</label>
+                    <select id="reg-gender">
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Password (min 6 characters)</label>
+                <input type="password" id="reg-password" minlength="6" required placeholder="Create password" />
+            </div>
+            <button type="submit" class="btn btn-full">Create Patient Account</button>
+        </form>
+    </div>
+
+    <script>
+        function switchTab(tab) {
+            document.getElementById("error-box").style.display = "none";
+            document.getElementById("login-form").classList.toggle("hidden", tab !== "login");
+            document.getElementById("register-form").classList.toggle("hidden", tab !== "register");
+            document.getElementById("tab-login").classList.toggle("active", tab === "login");
+            document.getElementById("tab-register").classList.toggle("active", tab === "register");
+        }
+
+        function showError(msg) {
+            const box = document.getElementById("error-box");
+            box.textContent = msg;
+            box.style.display = "block";
+        }
+
+        function saveSessionAndRedirect(data) {
+            localStorage.setItem("mediq_token", data.access_token);
+            localStorage.setItem("mediq_role", data.role);
+            localStorage.setItem("mediq_name", data.full_name);
+            window.location.href = "/book";
+        }
+
+        async function handleLogin(e) {
+            e.preventDefault();
+            const body = new URLSearchParams();
+            body.append("username", document.getElementById("login-email").value);
+            body.append("password", document.getElementById("login-password").value);
+
+            const res = await fetch("/api/auth/login", {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body
+            });
+            const data = await res.json();
+            if (!res.ok) return showError(data.detail || "Login failed");
+            saveSessionAndRedirect(data);
+        }
+
+        async function handleRegister(e) {
+            e.preventDefault();
+            const payload = {
+                full_name: document.getElementById("reg-name").value,
+                email: document.getElementById("reg-email").value,
+                phone: document.getElementById("reg-phone").value,
+                age: parseInt(document.getElementById("reg-age").value, 10),
+                gender: document.getElementById("reg-gender").value,
+                password: document.getElementById("reg-password").value
+            };
+
+            const res = await fetch("/api/auth/register", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok) return showError(data.detail || "Registration failed");
+            saveSessionAndRedirect(data);
+        }
+    </script>
+</body>
+</html>
