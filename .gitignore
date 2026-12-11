@@ -1,7 +1,7 @@
 ﻿.venv/
 __pycache__/
-*.pyc
-*.db
-*.db-shm
-*.db-wal
+*.py[cod]
+mediq.db
+mediq.db-wal
+mediq.db-shm
 .env

@@ -1,0 +1,5 @@
+﻿fastapi[standard]
+pwdlib[argon2]
+PyJWT
+pytest
+httpx
