@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from backend.core.config import BASE_DIR
@@ -53,6 +53,26 @@ def _serve_page(filename: str):
 @app.get("/health", tags=["System"])
 def health_check():
     return {"status": "ok", "service": "MediQ Enterprise"}
+
+
+@app.get("/sw.js", include_in_schema=False)
+def service_worker():
+    sw_path: Path = STATIC_DIR / "sw.js"
+    if sw_path.exists():
+        return FileResponse(
+            sw_path,
+            media_type="application/javascript",
+            headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"},
+        )
+    return Response(status_code=404)
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    icon_path: Path = STATIC_DIR / "icons" / "icon-192.png"
+    if icon_path.exists():
+        return FileResponse(icon_path, media_type="image/png")
+    return Response(status_code=404)
 
 
 @app.get("/", include_in_schema=False)
