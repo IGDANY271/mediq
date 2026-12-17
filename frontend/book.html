@@ -209,7 +209,7 @@
     let lastActiveStatus = null;
 
     function buildThermalSlip(t, facilityName) {
-      const qrSvg = MediQQR.toSVG(t.token_uuid, 140);
+      const qrSvg = MediQQR.toSVG(MediQQR.trackURL(t.token_uuid), 140);
       return `
         <div style="text-align:center; border-bottom:1px dashed #000; padding-bottom:6px; margin-bottom:8px;">
           <strong style="font-size:15px;">${MediQ.escapeHtml(facilityName || "MediQ OPD")}</strong><br/>
@@ -486,8 +486,8 @@
         }
         lastActiveStatus = active.status;
 
-        const qrUrl = `${window.location.origin}/book?track=${active.token_uuid}`;
-        const qrSvg = MediQQR.toSVG(active.token_uuid, 148);
+        const qrUrl = MediQQR.trackURL(active.token_uuid);
+        const qrSvg = MediQQR.toSVG(qrUrl, 148);
         const queueLine = active.queue_position
           ? `Position <strong>#${active.queue_position}</strong> • Est. Wait <strong>~${active.estimated_wait_mins} mins</strong>`
           : active.status === "waiting" && !active.is_checked_in
@@ -523,7 +523,7 @@
               </div>
               <div class="qr-box">
                 ${qrSvg}
-                <div class="qr-caption">Scan at Lobby Kiosk</div>
+                <div class="qr-caption">Scan to Track or Check In</div>
               </div>
             </div>
           </div>

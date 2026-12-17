@@ -139,8 +139,8 @@
           </div>
           <form id="desk-checkin-form">
             <div class="form-group">
-              <label for="desk-ci-input">Token Number, Phone, or QR UUID</label>
-              <input id="desk-ci-input" class="form-control" type="text" required placeholder="e.g. D1-001 or 9876543210" />
+              <label for="desk-ci-input">Token Number, Phone, QR Link, or UUID</label>
+              <input id="desk-ci-input" class="form-control" type="text" required placeholder="e.g. D1-001, 9876543210, or /book?track=..." />
             </div>
             <button id="desk-ci-btn" class="btn btn-accent btn-block" type="submit">Confirm Arrival</button>
           </form>
@@ -232,7 +232,7 @@
     });
 
     function printSlip(t) {
-      const qrSvg = MediQQR.toSVG(t.token_uuid, 140);
+      const qrSvg = MediQQR.toSVG(MediQQR.trackURL(t.token_uuid), 140);
       const fname = facilityConfig ? facilityConfig.facility_name : "MediQ OPD";
       document.getElementById("printable-slip").innerHTML = `
         <div style="text-align:center; border-bottom:1px dashed #000; padding-bottom:6px; margin-bottom:8px;">
@@ -250,6 +250,7 @@
           <div><strong>Queue Pos:</strong> ${t.queue_position ? "#" + t.queue_position : "-"} | Wait: ~${t.estimated_wait_mins || 0}m</div>
         </div>
         <div style="text-align:center; margin:10px 0;">${qrSvg}</div>
+        <div style="text-align:center; font-size:10px;">Scan QR to track live turn</div>
       `;
       window.print();
     }
@@ -510,11 +511,7 @@
       const btn = document.getElementById("desk-ci-btn");
       btn.disabled = true;
       try {
-        const body = raw.includes("-") && raw.length > 20
-          ? { token_uuid: raw }
-          : /^[A-Za-z]\d+-\d+$/i.test(raw)
-            ? { token_number: raw }
-            : { phone: raw };
+        const body = MediQQR.parseCheckinPayload(raw);
         const res = await MediQ.api("/api/tokens/checkin", { method: "POST", body });
         MediQ.toast(`Checked in ${(res.checked_in_tokens || []).length} token(s)!`, "success");
         document.getElementById("desk-ci-input").value = "";

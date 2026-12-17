@@ -1,4 +1,4 @@
-/* Offline ISO/IEC 18004 QR Code SVG Generator (Versions 1-5, EC Level L, Byte Mode) */
+/* Offline ISO/IEC 18004 QR Code SVG Generator (Versions 1-9, EC Level L, Byte Mode) */
 const MediQQR = (() => {
   const EXP = new Uint8Array(512);
   const LOG = new Uint8Array(256);
@@ -37,20 +37,26 @@ const MediQQR = (() => {
     return rem;
   }
 
-  // [size, dataCW, ecCW, maxBytes, alignCenter]
+  // [version, size, totalDataCW, ecPerBlock, numBlocks, maxBytes, alignCoords, verInfo]
   const VERSIONS = [
-    [21, 19, 7, 17, 0],
-    [25, 34, 10, 32, 18],
-    [29, 55, 15, 53, 22],
-    [33, 80, 20, 78, 26],
-    [37, 108, 26, 106, 30],
+    [1, 21, 19, 7, 1, 17, [], 0],
+    [2, 25, 34, 10, 1, 32, [6, 18], 0],
+    [3, 29, 55, 15, 1, 53, [6, 22], 0],
+    [4, 33, 80, 20, 1, 78, [6, 26], 0],
+    [5, 37, 108, 26, 1, 106, [6, 30], 0],
+    [6, 41, 136, 18, 2, 134, [6, 34], 0],
+    [7, 45, 156, 20, 2, 154, [6, 22, 38], 0x07c94],
+    [8, 49, 194, 24, 2, 192, [6, 24, 42], 0x085bc],
+    [9, 53, 232, 30, 2, 230, [6, 26, 46], 0x09a99],
   ];
 
   function encodeMatrix(text) {
     const bytes = new TextEncoder().encode(String(text));
-    const spec = VERSIONS.find((v) => bytes.length <= v[3]) || VERSIONS[VERSIONS.length - 1];
-    const [size, dataCW, ecCW, maxBytes, alignCenter] = spec;
-    const payload = bytes.slice(0, maxBytes);
+    const spec = VERSIONS.find((v) => bytes.length <= v[5]);
+    if (!spec) {
+      throw new Error(`QR payload is ${bytes.length} bytes (max 230 supported).`);
+    }
+    const [version, size, totalDataCW, ecPerBlock, numBlocks, , alignCoords, verInfo] = spec;
 
     const bits = [];
     const pushBits = (val, len) => {
@@ -58,10 +64,10 @@ const MediQQR = (() => {
     };
 
     pushBits(0b0100, 4); // Byte mode
-    pushBits(payload.length, 8);
-    payload.forEach((b) => pushBits(b, 8));
+    pushBits(bytes.length, 8); // 8-bit char count (Versions 1-9)
+    bytes.forEach((b) => pushBits(b, 8));
 
-    const maxBits = dataCW * 8;
+    const maxBits = totalDataCW * 8;
     for (let i = 0; i < 4 && bits.length < maxBits; i++) bits.push(0);
     while (bits.length % 8 !== 0) bits.push(0);
 
@@ -71,11 +77,28 @@ const MediQQR = (() => {
       for (let b = 0; b < 8; b++) byte = (byte << 1) | bits[i + b];
       data.push(byte);
     }
-    for (let padIdx = 0; data.length < dataCW; padIdx++) {
+    for (let padIdx = 0; data.length < totalDataCW; padIdx++) {
       data.push(padIdx % 2 === 0 ? 0xec : 0x11);
     }
 
-    const codewords = data.concat(rsRemainder(data, ecCW));
+    // Split into equal blocks (Versions 1-9 Level L) and interleave data + EC codewords
+    const blockDataLen = totalDataCW / numBlocks;
+    const dataBlocks = [];
+    const ecBlocks = [];
+    for (let b = 0; b < numBlocks; b++) {
+      const slice = data.slice(b * blockDataLen, (b + 1) * blockDataLen);
+      dataBlocks.push(slice);
+      ecBlocks.push(rsRemainder(slice, ecPerBlock));
+    }
+
+    const codewords = [];
+    for (let i = 0; i < blockDataLen; i++) {
+      for (let b = 0; b < numBlocks; b++) codewords.push(dataBlocks[b][i]);
+    }
+    for (let i = 0; i < ecPerBlock; i++) {
+      for (let b = 0; b < numBlocks; b++) codewords.push(ecBlocks[b][i]);
+    }
+
     const allBits = [];
     codewords.forEach((cw) => {
       for (let i = 7; i >= 0; i--) allBits.push((cw >>> i) & 1);
@@ -106,15 +129,25 @@ const MediQQR = (() => {
     drawFinder(0, size - 7);
     drawFinder(size - 7, 0);
 
-    if (alignCenter > 0) {
-      for (let dr = -2; dr <= 2; dr++) {
-        for (let dc = -2; dc <= 2; dc++) {
-          const dark = Math.max(Math.abs(dr), Math.abs(dc)) !== 1;
-          setFunc(alignCenter + dr, alignCenter + dc, dark);
+    // Alignment patterns (skip coordinates overlapping the 3 finder patterns)
+    for (const ar of alignCoords) {
+      for (const ac of alignCoords) {
+        if (
+          (ar === 6 && ac === 6) ||
+          (ar === 6 && ac === size - 7) ||
+          (ar === size - 7 && ac === 6)
+        ) {
+          continue;
+        }
+        for (let dr = -2; dr <= 2; dr++) {
+          for (let dc = -2; dc <= 2; dc++) {
+            setFunc(ar + dr, ac + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+          }
         }
       }
     }
 
+    // Timing patterns
     for (let i = 8; i < size - 8; i++) {
       setFunc(6, i, i % 2 === 0);
       setFunc(i, 6, i % 2 === 0);
@@ -130,6 +163,17 @@ const MediQQR = (() => {
       setFunc(size - 1 - i, 8, 0);
     }
     setFunc(size - 8, 8, 1);
+
+    // Version info blocks (Versions 7-9)
+    if (version >= 7 && verInfo) {
+      for (let i = 0; i < 18; i++) {
+        const bit = (verInfo >>> i) & 1;
+        const a = size - 11 + (i % 3);
+        const b = Math.floor(i / 3);
+        setFunc(a, b, bit);
+        setFunc(b, a, bit);
+      }
+    }
 
     // Place data bits (zigzag) + Mask 0: (r + c) % 2 === 0
     let bitIdx = 0;
@@ -172,7 +216,7 @@ const MediQQR = (() => {
   function toSVG(text, sizePx = 156) {
     const grid = encodeMatrix(text);
     const n = grid.length;
-    const quiet = 2;
+    const quiet = 4; // ISO/IEC 18004 minimum quiet zone
     const total = n + quiet * 2;
     let rects = "";
     for (let r = 0; r < n; r++) {
@@ -185,5 +229,24 @@ const MediQQR = (() => {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${sizePx}" height="${sizePx}" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges" role="img" aria-label="Token QR Code"><rect width="100%" height="100%" fill="#ffffff"/><g fill="#0f172a">${rects}</g></svg>`;
   }
 
-  return { toSVG };
+  function trackURL(tokenUuid) {
+    return `${window.location.origin}/book?track=${encodeURIComponent(String(tokenUuid || "").trim())}`;
+  }
+
+  function parseCheckinPayload(raw) {
+    const text = String(raw || "").trim();
+    try {
+      if (/^https?:\/\//i.test(text)) {
+        const u = new URL(text);
+        const track = u.searchParams.get("track");
+        if (track) return { token_uuid: track.trim() };
+      }
+    } catch {}
+    const uuidMatch = text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+    if (uuidMatch) return { token_uuid: uuidMatch[0] };
+    if (/^[A-Za-z]\d+-\d+$/i.test(text)) return { token_number: text.toUpperCase() };
+    return { phone: text };
+  }
+
+  return { toSVG, trackURL, parseCheckinPayload };
 })();
