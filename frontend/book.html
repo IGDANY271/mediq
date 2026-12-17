@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0d9488" />
+  <title>MediQ • Patient Token Portal</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="stylesheet" href="/static/css/style.css" />
+  <style>
+    .hero-token {
+      background: linear-gradient(135deg, #0f172a 0%, #134e4a 100%);
+      color: #fff;
+      border: none;
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 1.25rem;
+      align-items: center;
+    }
+    .big-token-num {
+      font-size: clamp(2.2rem, 5vw, 3.2rem);
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      color: #5eead4;
+      line-height: 1.05;
+      margin: 0.25rem 0;
+    }
+    .qr-box {
+      background: #fff;
+      padding: 0.65rem;
+      border-radius: 12px;
+      text-align: center;
+      color: #0f172a;
+      display: inline-block;
+    }
+    .qr-caption {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #475569;
+      margin-top: 0.25rem;
+    }
+    .dept-pills {
+      display: flex;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+      margin-bottom: 1rem;
+    }
+    .dept-pill {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #334155;
+      padding: 0.4rem 0.85rem;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .dept-pill.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .doc-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .doc-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+    .notif-item {
+      padding: 0.65rem 0.75rem;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border-left: 3px solid var(--primary);
+      margin-bottom: 0.5rem;
+      font-size: 0.86rem;
+    }
+    .notif-item.unread {
+      background: #f0fdfa;
+      font-weight: 600;
+    }
+    @media (max-width: 640px) {
+      .hero-grid { grid-template-columns: 1fr; }
+      .qr-box { justify-self: start; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">M</span>
+      <div>
+        <span data-facility-name>MediQ Enterprise</span>
+        <span class="brand-sub" data-facility-mode>Patient OPD Portal</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="live-pill">
+        <span id="live-dot" class="live-dot"></span>
+        <span id="live-label">Connecting...</span>
+      </span>
+      <span id="user-chip" class="muted" style="color:#cbd5e1;font-weight:600;"></span>
+      <a href="/kiosk" class="btn btn-ghost btn-sm">Lobby Kiosk</a>
+      <a href="/display" class="btn btn-ghost btn-sm">TV Board</a>
+      <button id="logout-btn" class="btn btn-ghost btn-sm" type="button">Sign Out</button>
+    </div>
+  </header>
+
+  <!-- Public QR Tracking View (when ?track=<uuid> is opened) -->
+  <main id="public-track-view" class="container-narrow" style="display:none;">
+    <div class="card hero-token" id="public-track-card">Loading live token status...</div>
+    <div style="margin-top:1rem; text-align:center;">
+      <a href="/login" class="btn btn-outline btn-sm">Sign In to Patient Portal</a>
+    </div>
+  </main>
+
+  <!-- Authenticated Patient Workspace -->
+  <main id="patient-view" class="container" style="display:none;">
+    <!-- Active Token Hero -->
+    <section id="active-token-section" style="display:none; margin-bottom:1.25rem;"></section>
+
+    <div class="split-layout">
+      <!-- Left: Notifications & Quick Info -->
+      <aside style="display:flex; flex-direction:column; gap:1rem;">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Live Alerts <span id="unread-badge" class="badge badge-emergency" style="display:none;">0</span></h2>
+            <button id="mark-read-btn" class="btn btn-outline btn-sm" type="button">Mark Read</button>
+          </div>
+          <div id="notifications-list" class="muted">No notifications yet.</div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title" style="margin-bottom:0.5rem;">How Check-In Works</h2>
+          <p class="muted" id="checkin-hint" style="margin:0;">
+            Checking facility configuration...
+          </p>
+        </div>
+      </aside>
+
+      <!-- Right: Book Doctor + Token History -->
+      <section style="display:flex; flex-direction:column; gap:1.25rem;">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Book OPD Token</h2>
+              <span class="muted">Select a date and doctor (up to 7 days in advance)</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:0.5rem;">
+              <label for="booking-date" class="muted" style="font-weight:600;">Date:</label>
+              <input id="booking-date" type="date" class="form-control" style="width:auto;" />
+            </div>
+          </div>
+
+          <div id="dept-filter-wrap" class="dept-pills"></div>
+          <div id="doctors-grid" class="grid-2">Loading doctors...</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">My Token History</h2>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Token</th>
+                  <th>Date</th>
+                  <th>Doctor / Room</th>
+                  <th>Priority</th>
+                  <th>Stage</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody">
+                <tr><td colspan="7" class="muted">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Printable 80mm Thermal Token Slip -->
+  <div id="printable-slip"></div>
+
+  <script src="/static/js/app.js"></script>
+  <script src="/static/js/qrcode.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const trackUuid = params.get("track");
+
+    let facilityConfig = null;
+    let selectedDeptId = null;
+    let lastActiveStatus = null;
+
+    function buildThermalSlip(t, facilityName) {
+      const qrSvg = MediQQR.toSVG(t.token_uuid, 140);
+      return `
+        <div style="text-align:center; border-bottom:1px dashed #000; padding-bottom:6px; margin-bottom:8px;">
+          <strong style="font-size:15px;">${MediQ.escapeHtml(facilityName || "MediQ OPD")}</strong><br/>
+          <span>OPD TOKEN PASS</span>
+        </div>
+        <div style="text-align:center; font-size:28px; font-weight:900; margin:6px 0;">
+          ${MediQ.escapeHtml(t.token_number)}
+        </div>
+        <div style="font-size:12px; line-height:1.5;">
+          <div><strong>Date:</strong> ${MediQ.escapeHtml(t.booked_date)}</div>
+          <div><strong>Doctor:</strong> ${MediQ.escapeHtml(t.doctor_name)}</div>
+          <div><strong>Room:</strong> ${MediQ.escapeHtml(t.room_number)} (${MediQ.escapeHtml(t.floor_wing || "")})</div>
+          <div><strong>Priority:</strong> ${MediQ.escapeHtml(t.priority_code).toUpperCase()}</div>
+          <div><strong>Check-In:</strong> ${t.is_checked_in ? "CHECKED IN" : "PENDING AT LOBBY KIOSK"}</div>
+          ${t.queue_position ? `<div><strong>Queue Pos:</strong> #${t.queue_position} | Est Wait: ~${t.estimated_wait_mins} mins</div>` : ""}
+        </div>
+        <div style="text-align:center; margin:10px 0;">${qrSvg}</div>
+        <div style="text-align:center; font-size:10px; word-break:break-all;">ID: ${MediQ.escapeHtml(t.token_uuid)}</div>
+      `;
+    }
+
+    function printSlip(t) {
+      document.getElementById("printable-slip").innerHTML = buildThermalSlip(
+        t,
+        facilityConfig ? facilityConfig.facility_name : "MediQ"
+      );
+      window.print();
+    }
+
+    function statusBanner(t) {
+      if (t.care_stage === "lab") {
+        return `<div class="alert alert-info" style="margin:0.75rem 0 0;">Routed to <strong>Lab / Diagnostics</strong>. Present this QR pass at the Lab counter.</div>`;
+      }
+      if (t.care_stage === "pharmacy") {
+        return `<div class="alert alert-ok" style="margin:0.75rem 0 0;">Routed to <strong>Pharmacy</strong>. Present this QR pass at the Pharmacy counter.</div>`;
+      }
+      if (t.status === "called") {
+        return `<div class="alert alert-warn" style="margin:0.75rem 0 0;"><strong>IT'S YOUR TURN!</strong> Please proceed immediately to <strong>Room ${MediQ.escapeHtml(t.room_number)}</strong>.</div>`;
+      }
+      if (t.status === "consulting") {
+        return `<div class="alert alert-ok" style="margin:0.75rem 0 0;">Consultation currently in progress in <strong>Room ${MediQ.escapeHtml(t.room_number)}</strong>.</div>`;
+      }
+      if (t.status === "on_hold") {
+        return `<div class="alert alert-error" style="margin:0.75rem 0 0;">Missed call — Token is <strong>On-Hold</strong>. Report to Reception to rejoin the queue.</div>`;
+      }
+      if (t.status === "waiting" && !t.is_checked_in) {
+        return `<div class="alert alert-warn" style="margin:0.75rem 0 0;"><strong>Lobby Check-In Required:</strong> Open <a href="/kiosk" style="text-decoration:underline;color:#92400e;">/kiosk</a> or scan your QR at the lobby desk to enter the active queue.</div>`;
+      }
+      return "";
+    }
+
+    /* ---------------- PUBLIC QR TRACKING MODE ---------------- */
+    async function initPublicTrack() {
+      document.getElementById("public-track-view").style.display = "block";
+      document.getElementById("logout-btn").style.display = "none";
+      facilityConfig = await MediQ.loadFacilityConfig();
+
+      async function refreshPublic() {
+        try {
+          const t = await MediQ.api(`/api/tokens/track/${encodeURIComponent(trackUuid)}`);
+          const posText = t.queue_position
+            ? `#${t.queue_position} in Queue • Est. Wait ${t.estimated_wait_mins} mins`
+            : t.is_checked_in
+              ? `Status: ${t.status.toUpperCase()}`
+              : "Awaiting Lobby Check-In";
+          document.getElementById("public-track-card").innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+              <span class="badge badge-${t.priority_code}">${MediQ.escapeHtml(t.priority_code)}</span>
+              <span class="badge badge-${t.status}">${MediQ.escapeHtml(t.status)}</span>
+            </div>
+            <div class="big-token-num">${MediQ.escapeHtml(t.token_number)}</div>
+            <div style="font-size:1.05rem;font-weight:700;">${MediQ.escapeHtml(t.doctor_name)} • Room ${MediQ.escapeHtml(t.room_number)}</div>
+            <div style="color:#cbd5e1;font-size:0.9rem;">${MediQ.escapeHtml(t.department_name)} (${MediQ.escapeHtml(t.floor_wing)}) • ${MediQ.escapeHtml(t.booked_date)}</div>
+            <div style="margin-top:0.85rem;font-size:1.05rem;font-weight:700;color:#fde68a;">${MediQ.escapeHtml(posText)}</div>
+            ${t.reported_delay_mins > 0 ? `<div style="margin-top:0.4rem;color:#fca5a5;font-size:0.86rem;">Doctor reported +${t.reported_delay_mins} mins delay</div>` : ""}
+            ${statusBanner(t)}
+          `;
+        } catch (err) {
+          document.getElementById("public-track-card").innerHTML = `<div class="alert alert-error">${MediQ.escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      await refreshPublic();
+      MediQ.connectSSE(() => refreshPublic());
+    }
+
+    /* ---------------- AUTHENTICATED PATIENT PORTAL ---------------- */
+    async function initPatientPortal() {
+      const user = MediQ.requireAuth(["patient"]);
+      if (!user) return;
+
+      document.getElementById("patient-view").style.display = "block";
+      document.getElementById("user-chip").textContent = user.full_name + (user.is_senior ? " (Senior)" : "");
+      document.getElementById("logout-btn").addEventListener("click", MediQ.logout);
+
+      const dateInput = document.getElementById("booking-date");
+      const today = MediQ.todayISO();
+      const maxDateObj = new Date();
+      maxDateObj.setDate(maxDateObj.getDate() + 7);
+      const maxISO = `${maxDateObj.getFullYear()}-${String(maxDateObj.getMonth() + 1).padStart(2, "0")}-${String(maxDateObj.getDate()).padStart(2, "0")}`;
+      dateInput.value = today;
+      dateInput.min = today;
+      dateInput.max = maxISO;
+
+      facilityConfig = await MediQ.loadFacilityConfig();
+      updateCheckinHint();
+
+      dateInput.addEventListener("change", () => loadDoctors());
+      document.getElementById("mark-read-btn").addEventListener("click", async () => {
+        try {
+          await MediQ.api("/api/tokens/notifications/read", { method: "POST" });
+          await loadMyTokens();
+        } catch (err) {
+          MediQ.toast(err.message, "error");
+        }
+      });
+
+      await Promise.all([loadDepartments(), loadDoctors(), loadMyTokens()]);
+
+      MediQ.connectSSE(async (evtName) => {
+        if (evtName === "facility_updated") {
+          facilityConfig = await MediQ.loadFacilityConfig();
+          updateCheckinHint();
+          await loadDepartments();
+        }
+        await Promise.all([loadDoctors(), loadMyTokens()]);
+      });
+    }
+
+    function updateCheckinHint() {
+      const hint = document.getElementById("checkin-hint");
+      if (facilityConfig && facilityConfig.enable_kiosk_checkin) {
+        hint.innerHTML = `<strong>Hospital Check-In Gate Active:</strong> After booking online, check in at the <strong><a href="/kiosk">Lobby Kiosk</a></strong> (using your Token Number, Phone, or QR code) when you arrive to enter the live consultation queue.`;
+      } else {
+        hint.innerHTML = `<strong>Clinic Auto Check-In Active:</strong> Your online booking enters the active doctor queue immediately with live estimated wait times.`;
+      }
+    }
+
+    async function loadDepartments() {
+      const wrap = document.getElementById("dept-filter-wrap");
+      if (facilityConfig && facilityConfig.facility_mode === "clinic") {
+        wrap.style.display = "none";
+        selectedDeptId = null;
+        return;
+      }
+      wrap.style.display = "flex";
+      const depts = await MediQ.api("/api/doctors/departments");
+      wrap.innerHTML = `<button type="button" class="dept-pill ${selectedDeptId === null ? "active" : ""}" data-id="">All Departments</button>` +
+        depts.map((d) => `<button type="button" class="dept-pill ${selectedDeptId === d.id ? "active" : ""}" data-id="${d.id}">${MediQ.escapeHtml(d.name)}</button>`).join("");
+
+      wrap.querySelectorAll(".dept-pill").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectedDeptId = btn.dataset.id ? Number(btn.dataset.id) : null;
+          wrap.querySelectorAll(".dept-pill").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          loadDoctors();
+        });
+      });
+    }
+
+    async function loadDoctors() {
+      const bookedDate = document.getElementById("booking-date").value || MediQ.todayISO();
+      const qs = new URLSearchParams({ booked_date: bookedDate });
+      if (selectedDeptId) qs.set("department_id", String(selectedDeptId));
+
+      const grid = document.getElementById("doctors-grid");
+      try {
+        const docs = await MediQ.api(`/api/doctors?${qs.toString()}`);
+        if (!docs.length) {
+          grid.innerHTML = `<div class="muted">No doctors available in this department.</div>`;
+          return;
+        }
+        grid.innerHTML = docs.map((d) => {
+          const isToday = bookedDate === MediQ.todayISO();
+          const blocked = d.on_leave || (isToday && !d.is_available) || d.remaining_slots <= 0;
+          let statusTag = `<span class="badge badge-completed">Open • ${d.remaining_slots} slots left</span>`;
+          if (d.on_leave) {
+            statusTag = `<span class="badge badge-cancelled">On Leave (${MediQ.escapeHtml(d.leave_reason || "Holiday")})</span>`;
+          } else if (isToday && !d.is_available) {
+            statusTag = `<span class="badge badge-cancelled">OPD Paused</span>`;
+          } else if (d.remaining_slots <= 0) {
+            statusTag = `<span class="badge badge-emergency">Full Today</span>`;
+          }
+
+          return `
+            <div class="doc-card">
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.5rem;">
+                  <div>
+                    <div style="font-weight:700;font-size:1rem;">${MediQ.escapeHtml(d.name)}</div>
+                    <div class="muted" style="font-size:0.82rem;">${MediQ.escapeHtml(d.department_name)} • ${MediQ.escapeHtml(d.room_number)}</div>
+                  </div>
+                  ${statusTag}
+                </div>
+                <div class="doc-meta" style="margin-top:0.6rem;">
+                  <span>Floor: ${MediQ.escapeHtml(d.floor_wing)}</span>
+                  <span>• Hours: ${MediQ.escapeHtml(d.opd_start_time)}–${MediQ.escapeHtml(d.opd_end_time)}</span>
+                </div>
+                <div class="doc-meta" style="margin-top:0.35rem;">
+                  <span>Waiting: <strong>${d.waiting_count}</strong></span>
+                  <span>• Avg: <strong>${d.rolling_avg_mins}m</strong></span>
+                  <span>• Est. Wait: <strong>~${d.est_new_wait_mins}m</strong></span>
+                  ${d.reported_delay_mins > 0 ? `<span style="color:var(--danger);font-weight:700;">• Delay +${d.reported_delay_mins}m</span>` : ""}
+                </div>
+              </div>
+              <button type="button" class="btn btn-primary btn-block book-doc-btn" data-doctor-id="${d.id}" ${blocked ? "disabled" : ""}>
+                ${blocked ? "Unavailable" : `Book Token (${MediQ.escapeHtml(bookedDate)})`}
+              </button>
+            </div>
+          `;
+        }).join("");
+
+        grid.querySelectorAll(".book-doc-btn").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            try {
+              const created = await MediQ.api("/api/tokens/book", {
+                method: "POST",
+                body: {
+                  doctor_id: Number(btn.dataset.doctorId),
+                  booked_date: bookedDate,
+                },
+              });
+              MediQ.toast(`Booked Token ${created.token_number}!`, "success");
+              await Promise.all([loadDoctors(), loadMyTokens()]);
+            } catch (err) {
+              MediQ.toast(err.message, "error");
+              btn.disabled = false;
+            }
+          });
+        });
+      } catch (err) {
+        grid.innerHTML = `<div class="alert alert-error">${MediQ.escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    async function loadMyTokens() {
+      const data = await MediQ.api("/api/tokens/my");
+      const tokens = data.tokens || [];
+      const notifications = data.notifications || [];
+
+      // Notifications
+      const unread = notifications.filter((n) => !n.is_read).length;
+      const badge = document.getElementById("unread-badge");
+      if (unread > 0) {
+        badge.textContent = String(unread);
+        badge.style.display = "inline-flex";
+      } else {
+        badge.style.display = "none";
+      }
+
+      const notifEl = document.getElementById("notifications-list");
+      notifEl.innerHTML = notifications.length
+        ? notifications.slice(0, 8).map((n) => `
+            <div class="notif-item ${n.is_read ? "" : "unread"}">
+              <div>${MediQ.escapeHtml(n.message)}</div>
+              <div class="muted" style="font-size:0.74rem;margin-top:0.2rem;">${MediQ.escapeHtml(n.created_at)}</div>
+            </div>
+          `).join("")
+        : `<div class="muted">No alerts yet. You will be notified when you enter the top 3 or get called.</div>`;
+
+      // Active Token Hero
+      const active = tokens.find(
+        (t) =>
+          ["waiting", "called", "consulting", "on_hold"].includes(t.status) ||
+          (["lab", "pharmacy"].includes(t.care_stage) && t.status !== "completed")
+      );
+      const heroSec = document.getElementById("active-token-section");
+
+      if (active) {
+        if (active.status === "called" && lastActiveStatus && lastActiveStatus !== "called") {
+          MediQ.playChime();
+          MediQ.toast(`Token ${active.token_number} CALLED to Room ${active.room_number}!`, "warning");
+        }
+        lastActiveStatus = active.status;
+
+        const qrUrl = `${window.location.origin}/book?track=${active.token_uuid}`;
+        const qrSvg = MediQQR.toSVG(active.token_uuid, 148);
+        const queueLine = active.queue_position
+          ? `Position <strong>#${active.queue_position}</strong> • Est. Wait <strong>~${active.estimated_wait_mins} mins</strong>`
+          : active.status === "waiting" && !active.is_checked_in
+            ? `Status: <strong>Pending Lobby Check-In</strong>`
+            : `Care Stage: <strong>${MediQ.escapeHtml(active.care_stage).toUpperCase()}</strong>`;
+
+        heroSec.style.display = "block";
+        heroSec.innerHTML = `
+          <div class="card hero-token">
+            <div class="hero-grid">
+              <div>
+                <div class="btn-row" style="margin-bottom:0.4rem;">
+                  <span class="badge badge-${active.priority_code}">${MediQ.escapeHtml(active.priority_code)}</span>
+                  <span class="badge badge-${active.status}">${MediQ.escapeHtml(active.status)}</span>
+                  <span class="badge badge-${active.care_stage}">${MediQ.escapeHtml(active.care_stage)}</span>
+                </div>
+                <div class="big-token-num">${MediQ.escapeHtml(active.token_number)}</div>
+                <div style="font-size:1.05rem;font-weight:700;">
+                  ${MediQ.escapeHtml(active.doctor_name)} • Room ${MediQ.escapeHtml(active.room_number)}
+                </div>
+                <div style="color:#cbd5e1;font-size:0.88rem;">
+                  ${MediQ.escapeHtml(active.department_name)} (${MediQ.escapeHtml(active.floor_wing)}) • Date: ${MediQ.escapeHtml(active.booked_date)}
+                </div>
+                <div style="margin-top:0.7rem;font-size:1rem;color:#fde68a;">${queueLine}</div>
+                ${active.reported_delay_mins > 0 ? `<div style="color:#fca5a5;font-size:0.85rem;margin-top:0.25rem;">Doctor running ~${active.reported_delay_mins} mins late</div>` : ""}
+                ${statusBanner(active)}
+                <div class="btn-row" style="margin-top:1rem;">
+                  <button type="button" id="copy-uuid-btn" class="btn btn-ghost btn-sm">Copy QR Token ID</button>
+                  <button type="button" id="open-track-btn" class="btn btn-ghost btn-sm">Open Public QR Link</button>
+                  <button type="button" id="print-active-btn" class="btn btn-ghost btn-sm">Print Slip</button>
+                  ${["waiting", "on_hold"].includes(active.status) ? `<button type="button" id="cancel-active-btn" class="btn btn-danger btn-sm">Cancel Token</button>` : ""}
+                </div>
+              </div>
+              <div class="qr-box">
+                ${qrSvg}
+                <div class="qr-caption">Scan at Lobby Kiosk</div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        document.getElementById("copy-uuid-btn").addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(active.token_uuid);
+            MediQ.toast("Copied Token UUID for kiosk check-in!", "success");
+          } catch {
+            MediQ.toast(`Token ID: ${active.token_uuid}`, "info");
+          }
+        });
+        document.getElementById("open-track-btn").addEventListener("click", () => {
+          window.open(qrUrl, "_blank");
+        });
+        document.getElementById("print-active-btn").addEventListener("click", () => printSlip(active));
+
+        const cancelBtn = document.getElementById("cancel-active-btn");
+        if (cancelBtn) {
+          cancelBtn.addEventListener("click", async () => {
+            if (!confirm(`Cancel token ${active.token_number}?`)) return;
+            try {
+              await MediQ.api(`/api/tokens/${active.id}/cancel`, { method: "POST" });
+              MediQ.toast(`Token ${active.token_number} cancelled.`, "info");
+              await Promise.all([loadDoctors(), loadMyTokens()]);
+            } catch (err) {
+              MediQ.toast(err.message, "error");
+            }
+          });
+        }
+      } else {
+        heroSec.style.display = "none";
+        lastActiveStatus = null;
+      }
+
+      // History table
+      const tbody = document.getElementById("history-tbody");
+      tbody.innerHTML = tokens.length
+        ? tokens.map((t) => `
+            <tr>
+              <td><strong>${MediQ.escapeHtml(t.token_number)}</strong></td>
+              <td>${MediQ.escapeHtml(t.booked_date)}</td>
+              <td>${MediQ.escapeHtml(t.doctor_name)} <span class="muted">(${MediQ.escapeHtml(t.room_number)})</span></td>
+              <td><span class="badge badge-${t.priority_code}">${MediQ.escapeHtml(t.priority_code)}</span></td>
+              <td><span class="badge badge-${t.care_stage}">${MediQ.escapeHtml(t.care_stage)}</span></td>
+              <td><span class="badge badge-${t.status}">${MediQ.escapeHtml(t.status)}</span></td>
+              <td>
+                <button type="button" class="btn btn-outline btn-sm hist-print-btn" data-id="${t.id}">Slip</button>
+              </td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="7" class="muted">No tokens booked yet. Choose a doctor above to book your first token.</td></tr>`;
+
+      tbody.querySelectorAll(".hist-print-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const found = tokens.find((t) => t.id === Number(btn.dataset.id));
+          if (found) printSlip(found);
+        });
+      });
+    }
+
+    if (trackUuid) {
+      initPublicTrack();
+    } else {
+      initPatientPortal();
+    }
+  </script>
+</body>
+</html>

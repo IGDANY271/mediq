@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0d9488" />
+  <title>MediQ • Lobby Self-Check-In Kiosk</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="stylesheet" href="/static/css/style.css" />
+  <style>
+    .kiosk-wrap {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 1.5rem 1rem;
+    }
+    .kiosk-card {
+      padding: 1.75rem;
+    }
+    .kiosk-result {
+      margin-top: 1.25rem;
+      padding: 1.25rem;
+      border-radius: 12px;
+      background: #f0fdfa;
+      border: 2px solid var(--primary);
+    }
+    .kiosk-token-big {
+      font-size: 2.6rem;
+      font-weight: 900;
+      color: var(--primary-dark);
+      line-height: 1.1;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">M</span>
+      <div>
+        <span data-facility-name>MediQ Enterprise</span>
+        <span class="brand-sub">Self-Service Lobby Kiosk</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="live-pill">
+        <span id="live-dot" class="live-dot"></span>
+        <span id="live-label">Connecting...</span>
+      </span>
+      <a href="/display" class="btn btn-ghost btn-sm">Waiting Room TV</a>
+      <a href="/login" class="btn btn-ghost btn-sm">Portal Login</a>
+    </div>
+  </header>
+
+  <main class="kiosk-wrap">
+    <div class="card kiosk-card">
+      <div class="tabs">
+        <button id="tab-checkin" class="tab-btn active" type="button">1. Online Booking Check-In</button>
+        <button id="tab-walkin" class="tab-btn" type="button">2. Walk-In Token Slip</button>
+      </div>
+
+      <!-- TAB 1: Check-In (No Webcam Required on Desktop) -->
+      <section id="panel-checkin">
+        <h2 class="card-title" style="margin-bottom:0.35rem;">Confirm Your Arrival</h2>
+        <p class="muted" style="margin-top:0;">
+          Enter your <strong>Token Number</strong> (e.g. <code>D1-001</code>), <strong>Registered Phone</strong>, or paste your <strong>QR Token ID</strong> to enter the active doctor queue.
+        </p>
+
+        <form id="checkin-form">
+          <div class="form-group">
+            <label for="ci-mode">Lookup By</label>
+            <select id="ci-mode" class="form-control">
+              <option value="token_number">Token Number (e.g. D1-001)</option>
+              <option value="phone">Phone Number (e.g. 9876543210)</option>
+              <option value="token_uuid">QR Token UUID</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="ci-value">Enter Value</label>
+            <input id="ci-value" class="form-control" type="text" required placeholder="D1-001" autocomplete="off" />
+          </div>
+          <button id="ci-submit" class="btn btn-primary btn-block" type="submit" style="padding:0.85rem;font-size:1rem;">
+            Check In Now
+          </button>
+        </form>
+
+        <div id="checkin-result" style="display:none;"></div>
+      </section>
+
+      <!-- TAB 2: Walk-In Slip -->
+      <section id="panel-walkin" style="display:none;">
+        <h2 class="card-title" style="margin-bottom:0.35rem;">Get an Instant Walk-In Token</h2>
+        <p class="muted" style="margin-top:0;">
+          Walk-in tokens are checked in automatically. Patients aged <strong>60+</strong> receive automatic Senior Citizen priority.
+        </p>
+
+        <form id="walkin-form">
+          <div class="form-group">
+            <label for="wk-doctor">Select Doctor</label>
+            <select id="wk-doctor" class="form-control" required></select>
+          </div>
+          <div class="form-group">
+            <label for="wk-name">Patient Full Name</label>
+            <input id="wk-name" class="form-control" type="text" required placeholder="e.g. Rajesh Kumar" />
+          </div>
+          <div class="grid-3">
+            <div class="form-group">
+              <label for="wk-phone">Phone Number</label>
+              <input id="wk-phone" class="form-control" type="tel" required placeholder="9876500001" />
+            </div>
+            <div class="form-group">
+              <label for="wk-age">Age</label>
+              <input id="wk-age" class="form-control" type="number" min="0" max="120" required placeholder="45" />
+            </div>
+            <div class="form-group">
+              <label for="wk-gender">Gender</label>
+              <select id="wk-gender" class="form-control">
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
+          <button id="wk-submit" class="btn btn-accent btn-block" type="submit" style="padding:0.85rem;font-size:1rem;">
+            Issue Walk-In Token
+          </button>
+        </form>
+
+        <div id="walkin-result" style="display:none;"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Printable 80mm Thermal Token Slip -->
+  <div id="printable-slip"></div>
+
+  <script src="/static/js/app.js"></script>
+  <script src="/static/js/qrcode.js"></script>
+  <script>
+    let facilityConfig = null;
+
+    const tabCheckin = document.getElementById("tab-checkin");
+    const tabWalkin = document.getElementById("tab-walkin");
+    const panelCheckin = document.getElementById("panel-checkin");
+    const panelWalkin = document.getElementById("panel-walkin");
+
+    tabCheckin.addEventListener("click", () => {
+      tabCheckin.classList.add("active");
+      tabWalkin.classList.remove("active");
+      panelCheckin.style.display = "block";
+      panelWalkin.style.display = "none";
+    });
+
+    tabWalkin.addEventListener("click", () => {
+      tabWalkin.classList.add("active");
+      tabCheckin.classList.remove("active");
+      panelWalkin.style.display = "block";
+      panelCheckin.style.display = "none";
+    });
+
+    const ciMode = document.getElementById("ci-mode");
+    const ciValue = document.getElementById("ci-value");
+    ciMode.addEventListener("change", () => {
+      const ph = {
+        token_number: "D1-001",
+        phone: "9876543210",
+        token_uuid: "Paste QR Token UUID",
+      };
+      ciValue.placeholder = ph[ciMode.value] || "";
+    });
+
+    function printKioskSlip(t) {
+      const qrSvg = MediQQR.toSVG(t.token_uuid, 140);
+      const name = facilityConfig ? facilityConfig.facility_name : "MediQ OPD";
+      document.getElementById("printable-slip").innerHTML = `
+        <div style="text-align:center; border-bottom:1px dashed #000; padding-bottom:6px; margin-bottom:8px;">
+          <strong style="font-size:15px;">${MediQ.escapeHtml(name)}</strong><br/>
+          <span>LOBBY KIOSK TOKEN SLIP</span>
+        </div>
+        <div style="text-align:center; font-size:28px; font-weight:900; margin:6px 0;">
+          ${MediQ.escapeHtml(t.token_number)}
+        </div>
+        <div style="font-size:12px; line-height:1.5;">
+          ${t.patient_name ? `<div><strong>Patient:</strong> ${MediQ.escapeHtml(t.patient_name)}</div>` : ""}
+          <div><strong>Doctor:</strong> ${MediQ.escapeHtml(t.doctor_name)}</div>
+          <div><strong>Room:</strong> ${MediQ.escapeHtml(t.room_number)} (${MediQ.escapeHtml(t.floor_wing || "")})</div>
+          <div><strong>Priority:</strong> ${MediQ.escapeHtml(t.priority_code).toUpperCase()}</div>
+          <div><strong>Queue Pos:</strong> #${t.queue_position || "-"} | Est Wait: ~${t.estimated_wait_mins || 0} mins</div>
+        </div>
+        <div style="text-align:center; margin:10px 0;">${qrSvg}</div>
+        <div style="text-align:center; font-size:10px;">Scan QR to track live turn</div>
+      `;
+      window.print();
+    }
+
+    function renderTokenCard(t, heading) {
+      const qrSvg = MediQQR.toSVG(t.token_uuid, 128);
+      return `
+        <div class="kiosk-result">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;">
+            <div>
+              <div style="font-weight:700;color:var(--success);font-size:0.9rem;">${MediQ.escapeHtml(heading)}</div>
+              <div class="kiosk-token-big">${MediQ.escapeHtml(t.token_number)}</div>
+              <div style="font-weight:700;">${MediQ.escapeHtml(t.doctor_name)} • Room ${MediQ.escapeHtml(t.room_number)}</div>
+              <div class="muted">${MediQ.escapeHtml(t.department_name)} (${MediQ.escapeHtml(t.floor_wing)})</div>
+              <div style="margin-top:0.55rem;font-weight:700;">
+                Queue Position: <span style="color:var(--primary-dark);">#${t.queue_position || "-"}</span>
+                • Est. Wait: ~${t.estimated_wait_mins || 0} mins
+              </div>
+              <div class="btn-row" style="margin-top:0.75rem;">
+                <span class="badge badge-${t.priority_code}">${MediQ.escapeHtml(t.priority_code)}</span>
+                <button type="button" class="btn btn-outline btn-sm kiosk-print-btn" data-json='${MediQ.escapeHtml(JSON.stringify(t))}'>
+                  Print Thermal Slip
+                </button>
+                <a href="/book?track=${encodeURIComponent(t.token_uuid)}" target="_blank" class="btn btn-outline btn-sm">
+                  Live Tracker
+                </a>
+              </div>
+            </div>
+            <div style="background:#fff;padding:0.5rem;border-radius:10px;border:1px solid var(--border);">
+              ${qrSvg}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function wirePrintButtons(container) {
+      container.querySelectorAll(".kiosk-print-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          printKioskSlip(JSON.parse(btn.dataset.json));
+        });
+      });
+    }
+
+    document.getElementById("checkin-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("ci-submit");
+      const out = document.getElementById("checkin-result");
+      btn.disabled = true;
+      try {
+        const body = {};
+        body[ciMode.value] = ciValue.value.trim();
+        const res = await MediQ.api("/api/tokens/checkin", { method: "POST", body });
+        const list = res.checked_in_tokens || [];
+        out.style.display = "block";
+        out.innerHTML = list.map((t) => renderTokenCard(t, "CHECK-IN CONFIRMED • YOU ARE IN THE LIVE QUEUE")).join("");
+        wirePrintButtons(out);
+        MediQ.toast(`Checked in ${list.length} token(s)!`, "success");
+        ciValue.value = "";
+      } catch (err) {
+        out.style.display = "block";
+        out.innerHTML = `<div class="alert alert-error" style="margin-top:1rem;">${MediQ.escapeHtml(err.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    async function loadKioskDoctors() {
+      const sel = document.getElementById("wk-doctor");
+      const prev = sel.value;
+      const docs = await MediQ.api(`/api/doctors?booked_date=${MediQ.todayISO()}`);
+      sel.innerHTML = docs
+        .filter((d) => !d.on_leave && d.is_available && d.remaining_slots > 0)
+        .map((d) =>
+          `<option value="${d.id}">${MediQ.escapeHtml(d.name)} — ${MediQ.escapeHtml(d.department_name)} (${MediQ.escapeHtml(d.room_number)} • Wait ~${d.est_new_wait_mins}m)</option>`
+        ).join("");
+      if (!sel.innerHTML) {
+        sel.innerHTML = `<option value="">No doctors currently accepting walk-ins</option>`;
+      } else if (prev) {
+        sel.value = prev;
+      }
+    }
+
+    document.getElementById("walkin-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("wk-submit");
+      const out = document.getElementById("walkin-result");
+      btn.disabled = true;
+      try {
+        const age = Number(document.getElementById("wk-age").value);
+        const created = await MediQ.api("/api/queue/kiosk-walk-in", {
+          method: "POST",
+          body: {
+            doctor_id: Number(document.getElementById("wk-doctor").value),
+            full_name: document.getElementById("wk-name").value.trim(),
+            phone: document.getElementById("wk-phone").value.trim(),
+            age,
+            gender: document.getElementById("wk-gender").value,
+            priority_code: age >= 60 ? "senior" : "regular",
+          },
+        });
+        out.style.display = "block";
+        out.innerHTML = renderTokenCard(created, "WALK-IN TOKEN ISSUED • AUTOMATICALLY CHECKED IN");
+        wirePrintButtons(out);
+        MediQ.toast(`Issued Walk-In Token ${created.token_number}`, "success");
+        document.getElementById("walkin-form").reset();
+        await loadKioskDoctors();
+      } catch (err) {
+        out.style.display = "block";
+        out.innerHTML = `<div class="alert alert-error" style="margin-top:1rem;">${MediQ.escapeHtml(err.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    (async () => {
+      facilityConfig = await MediQ.loadFacilityConfig();
+      await loadKioskDoctors();
+      MediQ.connectSSE(() => loadKioskDoctors());
+    })();
+  </script>
+</body>
+</html>

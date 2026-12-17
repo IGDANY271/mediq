@@ -1,0 +1,10 @@
+{
+  "name": "MediQ Enterprise OPD",
+  "short_name": "MediQ",
+  "description": "Real-Time Hospital & Clinic OPD Queue and Token Management",
+  "start_url": "/login",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0d9488",
+  "orientation": "any"
+}

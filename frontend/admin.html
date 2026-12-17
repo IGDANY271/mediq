@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0d9488" />
+  <title>MediQ • Admin Command Center</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="stylesheet" href="/static/css/style.css" />
+  <style>
+    .nav-tabs {
+      display: flex;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+      margin-bottom: 1.25rem;
+      background: #fff;
+      padding: 0.45rem;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .nav-tab {
+      border: none;
+      background: transparent;
+      padding: 0.55rem 0.95rem;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .nav-tab.active {
+      background: var(--primary);
+      color: #fff;
+    }
+    .admin-panel {
+      display: none;
+    }
+    .admin-panel.active {
+      display: block;
+    }
+    .bar-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.5rem;
+      font-size: 0.85rem;
+    }
+    .bar-track {
+      flex: 1;
+      height: 12px;
+      background: var(--bg);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--primary), var(--accent));
+      border-radius: 999px;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.75rem 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .toggle-row:last-of-type {
+      border-bottom: none;
+    }
+    .switch-check {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">M</span>
+      <div>
+        <span data-facility-name>MediQ Enterprise</span>
+        <span class="brand-sub" data-facility-mode>Admin Command Center</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="live-pill">
+        <span id="live-dot" class="live-dot"></span>
+        <span id="live-label">Connecting...</span>
+      </span>
+      <a href="/reception" class="btn btn-ghost btn-sm">Reception</a>
+      <a href="/doctor" class="btn btn-ghost btn-sm">Doctor View</a>
+      <a href="/display" class="btn btn-ghost btn-sm">TV Board</a>
+      <a href="/kiosk" class="btn btn-ghost btn-sm">Kiosk</a>
+      <button id="logout-btn" class="btn btn-ghost btn-sm" type="button">Sign Out</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="nav-tabs">
+      <button type="button" class="nav-tab active" data-panel="analytics">Analytics &amp; SLA</button>
+      <button type="button" class="nav-tab" data-panel="facility">Facility &amp; Priority Rules</button>
+      <button type="button" class="nav-tab" data-panel="directory">Departments &amp; Doctors</button>
+      <button type="button" class="nav-tab" data-panel="staff">Staff &amp; Leaves</button>
+    </nav>
+
+    <!-- PANEL 1: ANALYTICS & SLA -->
+    <section id="panel-analytics" class="admin-panel active">
+      <div class="card" style="margin-bottom:1.15rem;">
+        <div class="card-header" style="margin-bottom:0;">
+          <div>
+            <h2 class="card-title">OPD Operations Dashboard</h2>
+            <span class="muted">Real-time throughput, wait-time SLA monitor (&gt;30m), and CSV export</span>
+          </div>
+          <div class="btn-row" style="align-items:center;">
+            <input id="analytics-date" type="date" class="form-control" style="width:auto;" />
+            <button id="refresh-analytics-btn" type="button" class="btn btn-outline btn-sm">Refresh</button>
+            <button id="export-csv-btn" type="button" class="btn btn-primary btn-sm">Download CSV</button>
+          </div>
+        </div>
+      </div>
+
+      <section class="grid-4" style="margin-bottom:1.15rem;">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Tokens</div>
+          <div class="kpi-value" id="a-total">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Completed Visits</div>
+          <div class="kpi-value" id="a-completed" style="color:var(--success);">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Avg Wait / Consult</div>
+          <div class="kpi-value" id="a-avgs" style="font-size:1.35rem;">0m / 0m</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">SLA Breaches (&gt;30m)</div>
+          <div class="kpi-value" id="a-sla" style="color:var(--danger);">0</div>
+        </div>
+      </section>
+
+      <div class="grid-2" style="margin-bottom:1.15rem;">
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">SLA Wait-Time Alerts (&gt;30 mins)</h3>
+          </div>
+          <div id="sla-alerts-wrap" class="muted">No SLA breaches right now.</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Hourly Token Load</h3>
+          </div>
+          <div id="peak-hours-wrap" class="muted">No bookings recorded for this date yet.</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:1.15rem;">
+        <div class="card-header">
+          <h3 class="card-title">Doctor Utilization &amp; Performance</h3>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Doctor</th>
+                <th>Department / Room</th>
+                <th>Booked / Cap</th>
+                <th>Waiting</th>
+                <th>Completed</th>
+                <th>Avg Consult</th>
+                <th>Delay</th>
+              </tr>
+            </thead>
+            <tbody id="doc-stats-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">Recent Queue Audit Trail</h3>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Token</th>
+                <th>Doctor</th>
+                <th>Transition</th>
+                <th>Note</th>
+                <th>Timestamp</th>
+              </tr>
+            </thead>
+            <tbody id="audit-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANEL 2: FACILITY MODE & PRIORITY RULES -->
+    <section id="panel-facility" class="admin-panel">
+      <div class="grid-2" style="align-items:start;">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Facility Mode &amp; Runtime Toggles</h2>
+              <span class="muted">Switch between Clinic Mode and Multi-Specialty Hospital live</span>
+            </div>
+          </div>
+          <form id="settings-form">
+            <div class="form-group">
+              <label for="set-name">Facility Name</label>
+              <input id="set-name" class="form-control" type="text" required />
+            </div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="set-mode">Operating Mode</label>
+                <select id="set-mode" class="form-control">
+                  <option value="hospital">Multi-Specialty Hospital</option>
+                  <option value="clinic">Single / Small Clinic</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="set-cap">Default Daily Token Cap</label>
+                <input id="set-cap" class="form-control" type="number" min="1" max="500" required />
+              </div>
+            </div>
+
+            <div class="toggle-row">
+              <div>
+                <strong>Require Lobby Kiosk Check-In</strong>
+                <div class="muted" style="font-size:0.8rem;">Online bookings wait outside active queue until patient checks in</div>
+              </div>
+              <input id="set-kiosk" class="switch-check" type="checkbox" />
+            </div>
+
+            <div class="toggle-row">
+              <div>
+                <strong>Enable Lab &amp; Pharmacy Stage Routing</strong>
+                <div class="muted" style="font-size:0.8rem;">Show "Route to Lab" &amp; "Route to Pharmacy" buttons on Doctor console</div>
+              </div>
+              <input id="set-routing" class="switch-check" type="checkbox" />
+            </div>
+
+            <button class="btn btn-primary btn-block" type="submit" style="margin-top:1rem;">
+              Save &amp; Broadcast Settings
+            </button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Starvation-Free Priority Rules</h2>
+              <span class="muted">Tune consecutive senior cap and late-arrival rejoin offset</span>
+            </div>
+          </div>
+          <div id="rules-list">Loading rules...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANEL 3: DEPARTMENTS & DOCTORS -->
+    <section id="panel-directory" class="admin-panel">
+      <div class="grid-2" style="align-items:start; margin-bottom:1.15rem;">
+        <div class="card">
+          <h2 class="card-title" style="margin-bottom:0.85rem;">Add Department</h2>
+          <form id="dept-form">
+            <div class="form-group">
+              <label for="dept-name">Department Name</label>
+              <input id="dept-name" class="form-control" type="text" required placeholder="e.g. Dermatology" />
+            </div>
+            <div class="form-group">
+              <label for="dept-floor">Floor / Wing</label>
+              <input id="dept-floor" class="form-control" type="text" required placeholder="Floor 2 - Block A" />
+            </div>
+            <button class="btn btn-primary btn-block" type="submit">Create Department</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title" style="margin-bottom:0.85rem;">Onboard Doctor</h2>
+          <form id="doc-form">
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="doc-name">Full Name</label>
+                <input id="doc-name" class="form-control" type="text" required placeholder="Dr. Vivek George" />
+              </div>
+              <div class="form-group">
+                <label for="doc-dept">Department</label>
+                <select id="doc-dept" class="form-control" required></select>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="doc-email">Login Email</label>
+                <input id="doc-email" class="form-control" type="email" required placeholder="vivek@mediq.local" />
+              </div>
+              <div class="form-group">
+                <label for="doc-phone">Phone</label>
+                <input id="doc-phone" class="form-control" type="tel" required placeholder="9000000025" />
+              </div>
+            </div>
+            <div class="grid-3">
+              <div class="form-group">
+                <label for="doc-pwd">Password</label>
+                <input id="doc-pwd" class="form-control" type="password" minlength="6" required value="Doctor@123" />
+              </div>
+              <div class="form-group">
+                <label for="doc-room">Room #</label>
+                <input id="doc-room" class="form-control" type="text" required value="OPD-301" />
+              </div>
+              <div class="form-group">
+                <label for="doc-cap">Daily Cap</label>
+                <input id="doc-cap" class="form-control" type="number" min="1" max="500" value="40" />
+              </div>
+            </div>
+            <div class="grid-3">
+              <div class="form-group">
+                <label for="doc-start">OPD Start</label>
+                <input id="doc-start" class="form-control" type="time" value="09:00" />
+              </div>
+              <div class="form-group">
+                <label for="doc-end">OPD End</label>
+                <input id="doc-end" class="form-control" type="time" value="17:00" />
+              </div>
+              <div class="form-group">
+                <label for="doc-avg">Baseline Avg (m)</label>
+                <input id="doc-avg" class="form-control" type="number" step="0.5" min="1" value="10" />
+              </div>
+            </div>
+            <button class="btn btn-primary btn-block" type="submit">Create Doctor Account</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title" style="margin-bottom:0.75rem;">Active Departments</h3>
+        <div id="dept-list-wrap" class="table-wrap"></div>
+      </div>
+    </section>
+
+    <!-- PANEL 4: STAFF & LEAVES -->
+    <section id="panel-staff" class="admin-panel">
+      <div class="grid-2" style="align-items:start;">
+        <div class="card">
+          <h2 class="card-title" style="margin-bottom:0.85rem;">Add Reception / Admin Staff</h2>
+          <form id="staff-form">
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="st-name">Full Name</label>
+                <input id="st-name" class="form-control" type="text" required placeholder="Divya Thomas" />
+              </div>
+              <div class="form-group">
+                <label for="st-role">Role</label>
+                <select id="st-role" class="form-control">
+                  <option value="reception">Reception</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="st-email">Email</label>
+                <input id="st-email" class="form-control" type="email" required placeholder="divya@mediq.local" />
+              </div>
+              <div class="form-group">
+                <label for="st-phone">Phone</label>
+                <input id="st-phone" class="form-control" type="tel" required placeholder="9000000099" />
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="st-pwd">Password</label>
+                <input id="st-pwd" class="form-control" type="password" minlength="6" required value="Staff@123" />
+              </div>
+              <div class="form-group">
+                <label for="st-desk">Desk / Counter</label>
+                <input id="st-desk" class="form-control" type="text" value="Desk-2" />
+              </div>
+            </div>
+            <button class="btn btn-primary btn-block" type="submit">Create Staff Account</button>
+          </form>
+
+          <h3 class="card-title" style="margin:1.25rem 0 0.6rem;font-size:0.95rem;">Registered Staff</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Name</th><th>Role</th><th>Email</th><th>Desk</th></tr>
+              </thead>
+              <tbody id="staff-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title" style="margin-bottom:0.85rem;">Schedule Doctor Leave / Holiday</h2>
+          <form id="leave-form">
+            <div class="form-group">
+              <label for="lv-doctor">Doctor</label>
+              <select id="lv-doctor" class="form-control" required></select>
+            </div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="lv-date">Leave Date</label>
+                <input id="lv-date" class="form-control" type="date" required />
+              </div>
+              <div class="form-group">
+                <label for="lv-reason">Reason</label>
+                <input id="lv-reason" class="form-control" type="text" value="Medical Conference" />
+              </div>
+            </div>
+            <button class="btn btn-warning btn-block" type="submit">Block Booking Date</button>
+          </form>
+
+          <h3 class="card-title" style="margin:1.25rem 0 0.6rem;font-size:0.95rem;">Scheduled Leaves</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Doctor</th><th>Date</th><th>Reason</th><th></th></tr>
+              </thead>
+              <tbody id="leaves-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    const user = MediQ.requireAuth(["admin"]);
+    if (user) {
+      document.getElementById("logout-btn").addEventListener("click", MediQ.logout);
+    }
+
+    const analyticsDate = document.getElementById("analytics-date");
+    analyticsDate.value = MediQ.todayISO();
+    document.getElementById("lv-date").value = MediQ.todayISO();
+
+    // Panel Navigation
+    document.querySelectorAll(".nav-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-tab").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".admin-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`panel-${btn.dataset.panel}`).classList.add("active");
+      });
+    });
+
+    /* --- 1. ANALYTICS & CSV --- */
+    async function loadAnalytics() {
+      const data = await MediQ.api(`/api/admin/analytics?booked_date=${analyticsDate.value}`);
+      const k = data.kpis || {};
+      document.getElementById("a-total").textContent = String(k.total_tokens || 0);
+      document.getElementById("a-completed").textContent = String(k.completed || 0);
+      document.getElementById("a-avgs").textContent = `${k.avg_est_wait_mins || 0}m / ${k.avg_actual_consult_mins || 0}m`;
+      document.getElementById("a-sla").textContent = String(k.sla_breaches || 0);
+
+      const slaWrap = document.getElementById("sla-alerts-wrap");
+      const slaList = data.sla_alerts || [];
+      slaWrap.innerHTML = slaList.length
+        ? slaList
+            .map(
+              (s) => `
+            <div class="alert alert-error" style="margin-bottom:0.5rem;display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <strong>${MediQ.escapeHtml(s.token_number)}</strong> — ${MediQ.escapeHtml(s.patient_name)}
+                <div style="font-size:0.78rem;">${MediQ.escapeHtml(s.doctor_name)} • ${MediQ.escapeHtml(s.priority_code)}</div>
+              </div>
+              <strong>~${s.estimated_wait_mins} mins</strong>
+            </div>
+          `
+            )
+            .join("")
+        : `<div class="alert alert-ok" style="margin:0;">All active waiting patients are within the 30-minute wait SLA.</div>`;
+
+      const peakWrap = document.getElementById("peak-hours-wrap");
+      const hours = data.peak_hours || [];
+      if (!hours.length) {
+        peakWrap.innerHTML = `<div class="muted">No bookings recorded for ${MediQ.escapeHtml(analyticsDate.value)}.</div>`;
+      } else {
+        const maxCnt = Math.max(...hours.map((h) => h.token_count), 1);
+        peakWrap.innerHTML = hours
+          .map(
+            (h) => `
+          <div class="bar-row">
+            <strong style="width:52px;">${MediQ.escapeHtml(h.hour_slot)}</strong>
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.round((h.token_count / maxCnt) * 100)}%;"></div></div>
+            <strong style="width:32px;text-align:right;">${h.token_count}</strong>
+          </div>
+        `
+          )
+          .join("");
+      }
+
+      document.getElementById("doc-stats-tbody").innerHTML = (data.doctor_stats || [])
+        .map(
+          (d) => `
+        <tr>
+          <td><strong>${MediQ.escapeHtml(d.name)}</strong></td>
+          <td>${MediQ.escapeHtml(d.department_name)} <span class="muted">(${MediQ.escapeHtml(d.room_number)})</span></td>
+          <td>${d.total_tokens || 0} / ${d.max_daily_tokens}</td>
+          <td>${d.waiting || 0}</td>
+          <td>${d.completed || 0}</td>
+          <td>${d.avg_consult_mins ? d.avg_consult_mins + "m" : "—"}</td>
+          <td>${d.reported_delay_mins > 0 ? `<span class="badge badge-called">+${d.reported_delay_mins}m</span>` : "0m"}</td>
+        </tr>
+      `
+        )
+        .join("");
+
+      const audit = data.recent_audit || [];
+      document.getElementById("audit-tbody").innerHTML = audit.length
+        ? audit
+            .map(
+              (a) => `
+          <tr>
+            <td><strong>${MediQ.escapeHtml(a.token_number)}</strong></td>
+            <td>${MediQ.escapeHtml(a.doctor_name)}</td>
+            <td><span class="muted">${MediQ.escapeHtml(a.previous_status || "new")}</span> → <strong>${MediQ.escapeHtml(a.new_status)}</strong></td>
+            <td>${MediQ.escapeHtml(a.note || "")}</td>
+            <td class="muted" style="font-size:0.8rem;">${MediQ.escapeHtml(a.changed_at)}</td>
+          </tr>
+        `
+            )
+            .join("")
+        : `<tr><td colspan="5" class="muted">No queue audit activity yet for this date.</td></tr>`;
+    }
+
+    document.getElementById("export-csv-btn").addEventListener("click", async () => {
+      try {
+        const res = await fetch(`/api/admin/export-csv?booked_date=${analyticsDate.value}`, {
+          headers: { Authorization: `Bearer ${MediQ.getToken()}` },
+        });
+        if (!res.ok) throw new Error("Failed to export CSV.");
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `mediq_opd_${analyticsDate.value}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        MediQ.toast("Downloaded daily OPD CSV report.", "success");
+      } catch (err) {
+        MediQ.toast(err.message, "error");
+      }
+    });
+
+    /* --- 2. SETTINGS & PRIORITY RULES --- */
+    async function loadSettingsAndRules() {
+      const [cfg, rules] = await Promise.all([
+        MediQ.api("/api/admin/settings"),
+        MediQ.api("/api/admin/priority-rules"),
+      ]);
+      document.getElementById("set-name").value = cfg.facility_name;
+      document.getElementById("set-mode").value = cfg.facility_mode;
+      document.getElementById("set-cap").value = cfg.default_daily_cap;
+      document.getElementById("set-kiosk").checked = Boolean(cfg.enable_kiosk_checkin);
+      document.getElementById("set-routing").checked = Boolean(cfg.enable_stage_routing);
+
+      const rulesEl = document.getElementById("rules-list");
+      rulesEl.innerHTML = rules
+        .map((r) => {
+          const capLabel =
+            r.priority_code === "senior"
+              ? "Max Consecutive Seniors"
+              : r.priority_code === "regular"
+                ? "Late Rejoin Skip Offset"
+                : "Boost Cap";
+          return `
+            <div style="border:1px solid var(--border);border-radius:10px;padding:0.85rem;margin-bottom:0.7rem;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">
+                <strong>${MediQ.escapeHtml(r.label)}</strong>
+                <span class="badge badge-${r.priority_code}">${MediQ.escapeHtml(r.priority_code)}</span>
+              </div>
+              <div class="grid-3" style="align-items:end;">
+                <div>
+                  <label class="muted" style="font-size:0.75rem;">Weight</label>
+                  <input type="number" class="form-control rule-weight" data-code="${r.priority_code}" value="${r.weight}" min="1" max="1000" />
+                </div>
+                <div>
+                  <label class="muted" style="font-size:0.75rem;">${capLabel}</label>
+                  <input type="number" class="form-control rule-cap" data-code="${r.priority_code}" value="${r.max_skips_before_boost}" min="0" max="20" />
+                </div>
+                <button type="button" class="btn btn-outline btn-sm save-rule-btn" data-code="${r.priority_code}">Update</button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      rulesEl.querySelectorAll(".save-rule-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const code = btn.dataset.code;
+          const weight = Number(rulesEl.querySelector(`.rule-weight[data-code="${code}"]`).value);
+          const cap = Number(rulesEl.querySelector(`.rule-cap[data-code="${code}"]`).value);
+          try {
+            await MediQ.api(`/api/admin/priority-rules/${code}`, {
+              method: "PATCH",
+              body: { weight, max_skips_before_boost: cap },
+            });
+            MediQ.toast(`Updated ${code} rule & recalculated queues!`, "success");
+          } catch (err) {
+            MediQ.toast(err.message, "error");
+          }
+        });
+      });
+    }
+
+    document.getElementById("settings-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await MediQ.api("/api/admin/settings", {
+          method: "PATCH",
+          body: {
+            facility_name: document.getElementById("set-name").value.trim(),
+            facility_mode: document.getElementById("set-mode").value,
+            default_daily_cap: Number(document.getElementById("set-cap").value),
+            enable_kiosk_checkin: document.getElementById("set-kiosk").checked,
+            enable_stage_routing: document.getElementById("set-routing").checked,
+          },
+        });
+        await MediQ.loadFacilityConfig();
+        MediQ.toast("Facility settings saved & broadcasted via SSE!", "success");
+      } catch (err) {
+        MediQ.toast(err.message, "error");
+      }
+    });
+
+    /* --- 3. DEPARTMENTS, DOCTORS, STAFF & LEAVES --- */
+    async function loadDirectoryAndStaff() {
+      const [depts, docs, staff, leaves] = await Promise.all([
+        MediQ.api("/api/doctors/departments"),
+        MediQ.api("/api/doctors"),
+        MediQ.api("/api/admin/staff"),
+        MediQ.api("/api/admin/leaves"),
+      ]);
+
+      document.getElementById("doc-dept").innerHTML = depts
+        .map((d) => `<option value="${d.id}">${MediQ.escapeHtml(d.name)} (${MediQ.escapeHtml(d.floor_wing)})</option>`)
+        .join("");
+
+      document.getElementById("dept-list-wrap").innerHTML = `
+        <table>
+          <thead><tr><th>Department</th><th>Floor / Wing</th><th>Doctors</th></tr></thead>
+          <tbody>
+            ${depts.map((d) => `<tr><td><strong>${MediQ.escapeHtml(d.name)}</strong></td><td>${MediQ.escapeHtml(d.floor_wing)}</td><td>${d.doctor_count}</td></tr>`).join("")}
+          </tbody>
+        </table>
+      `;
+
+      document.getElementById("lv-doctor").innerHTML = docs
+        .map((d) => `<option value="${d.id}">${MediQ.escapeHtml(d.name)} (${MediQ.escapeHtml(d.department_name)})</option>`)
+        .join("");
+
+      document.getElementById("staff-tbody").innerHTML = staff
+        .map(
+          (s) => `
+        <tr>
+          <td><strong>${MediQ.escapeHtml(s.name)}</strong></td>
+          <td><span class="badge badge-regular">${MediQ.escapeHtml(s.staff_role)}</span></td>
+          <td>${MediQ.escapeHtml(s.email)}</td>
+          <td>${MediQ.escapeHtml(s.desk_number || "-")}</td>
+        </tr>
+      `
+        )
+        .join("");
+
+      document.getElementById("leaves-tbody").innerHTML = leaves.length
+        ? leaves
+            .map(
+              (l) => `
+          <tr>
+            <td><strong>${MediQ.escapeHtml(l.doctor_name)}</strong></td>
+            <td>${MediQ.escapeHtml(l.leave_date)}</td>
+            <td>${MediQ.escapeHtml(l.reason || "-")}</td>
+            <td><button type="button" class="btn btn-danger btn-sm del-leave-btn" data-id="${l.id}">Remove</button></td>
+          </tr>
+        `
+            )
+            .join("")
+        : `<tr><td colspan="4" class="muted">No upcoming doctor leaves scheduled.</td></tr>`;
+
+      document.querySelectorAll(".del-leave-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          try {
+            await MediQ.api(`/api/admin/leaves/${btn.dataset.id}`, { method: "DELETE" });
+            MediQ.toast("Leave removed.", "info");
+            await loadDirectoryAndStaff();
+          } catch (err) {
+            MediQ.toast(err.message, "error");
+          }
+        });
+      });
+    }
+
+    document.getElementById("dept-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await MediQ.api("/api/admin/departments", {
+          method: "POST",
+          body: {
+            name: document.getElementById("dept-name").value.trim(),
+            floor_wing: document.getElementById("dept-floor").value.trim(),
+          },
+        });
+        MediQ.toast("Department added!", "success");
+        document.getElementById("dept-form").reset();
+        await loadDirectoryAndStaff();
+      } catch (err) {
+        MediQ.toast(err.message, "error");
+      }
+    });
+
+    document.getElementById("doc-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await MediQ.api("/api/admin/doctors", {
+          method: "POST",
+          body: {
+            full_name: document.getElementById("doc-name").value.trim(),
+            department_id: Number(document.getElementById("doc-dept").value),
+            email: document.getElementById("doc-email").value.trim(),
+            phone: document.getElementById("doc-phone").value.trim(),
+            password: document.getElementById("doc-pwd").value,
+            room_number: document.getElementById("doc-room").value.trim(),
+            max_daily_tokens: Number(document.getElementById("doc-cap").value),
+            opd_start_time: document.getElementById("doc-start").value,
+            opd_end_time: document.getElementById("doc-end").value,
+            avg_consult_mins: Number(document.getElementById("doc-avg").value),
+          },
+        });
+        MediQ.toast("Doctor account created!", "success");
+        document.getElementById("doc-form").reset();
+        await Promise.all([loadDirectoryAndStaff(), loadAnalytics()]);
+      } catch (err) {
+        MediQ.toast(err.message, "error");
+      }
+    });
+
+    document.getElementById("staff-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await MediQ.api("/api/admin/staff", {
+          method: "POST",
+          body: {
+            full_name: document.getElementById("st-name").value.trim(),
+            role: document.getElementById("st-role").value,
+            email: document.getElementById("st-email").value.trim(),
+            phone: document.getElementById("st-phone").value.trim(),
+            password: document.getElementById("st-pwd").value,
+            desk_number: document.getElementById("st-desk").value.trim(),
+          },
+        });
+        MediQ.toast("Staff account created!", "success");
+        document.getElementById("staff-form").reset();
+        await loadDirectoryAndStaff();
+      } catch (err) {
+        MediQ.toast(err.message, "error");
+      }
+    });
+
+    document.getElementById("leave-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await MediQ.api("/api/admin/leaves", {
+          method: "POST",
+          body: {
+            doctor_id: Number(document.getElementById("lv-doctor").value),
+            leave_date: document.getElementById("lv-date").value,
+            reason: document.getElementById("lv-reason").value.trim(),
+          },
+        });
+        MediQ.toast("Doctor leave scheduled!", "success");
+        await loadDirectoryAndStaff();
+      } catch (err) {
+        MediQ.toast(err.message, "error");
+      }
+    });
+
+    analyticsDate.addEventListener("change", loadAnalytics);
+    document.getElementById("refresh-analytics-btn").addEventListener("click", loadAnalytics);
+
+    if (user) {
+      (async () => {
+        await MediQ.loadFacilityConfig();
+        await Promise.all([loadAnalytics(), loadSettingsAndRules(), loadDirectoryAndStaff()]);
+        MediQ.connectSSE(() => loadAnalytics());
+      })();
+    }
+  </script>
+</body>
+</html>

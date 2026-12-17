@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#020617" />
+  <title>MediQ • Waiting Room Live TV Display</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="stylesheet" href="/static/css/style.css" />
+  <style>
+    .tv-topbar {
+      background: #0f172a;
+      border-bottom: 1px solid #1e293b;
+      padding: 0.85rem 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .tv-clock {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: #5eead4;
+      letter-spacing: 0.04em;
+    }
+    .tv-controls {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+    .tv-select {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 0.42rem 0.7rem;
+      font-size: 0.85rem;
+      width: auto;
+    }
+    .announce-banner {
+      display: none;
+      margin: 1rem 1.25rem 0;
+      padding: 1rem 1.4rem;
+      border-radius: 14px;
+      background: linear-gradient(90deg, #0d9488, #0284c7);
+      color: #fff;
+      font-size: clamp(1.15rem, 2.5vw, 1.65rem);
+      font-weight: 800;
+      text-align: center;
+      letter-spacing: 0.02em;
+      box-shadow: 0 10px 28px rgba(13, 148, 136, 0.35);
+      animation: pulseBanner 0.5s ease-out;
+    }
+    @keyframes pulseBanner {
+      from { transform: scale(0.98); opacity: 0.5; }
+      to   { transform: scale(1); opacity: 1; }
+    }
+    .tv-card-called {
+      border-color: #f59e0b;
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35);
+    }
+    .tv-card-consulting {
+      border-color: #14b8a6;
+    }
+    .tv-room-badge {
+      background: #1e293b;
+      color: #e2e8f0;
+      padding: 0.28rem 0.7rem;
+      border-radius: 8px;
+      font-weight: 800;
+      font-size: 0.9rem;
+    }
+    .tv-upcoming {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.55rem;
+      margin-top: 1rem;
+      padding-top: 0.9rem;
+      border-top: 1px solid #1e293b;
+    }
+    .tv-next-chip {
+      background: #1e293b;
+      border-radius: 10px;
+      padding: 0.55rem 0.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+    }
+    .tv-next-num {
+      font-size: 1.1rem;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .tv-next-wait {
+      font-size: 0.78rem;
+      color: #94a3b8;
+      font-weight: 600;
+    }
+    .ancillary-bar {
+      margin: 0 1.25rem 1.5rem;
+      padding: 1rem 1.25rem;
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 14px;
+    }
+    .ancillary-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      margin-top: 0.6rem;
+    }
+    .ancillary-pill {
+      padding: 0.45rem 0.9rem;
+      border-radius: 10px;
+      font-weight: 800;
+      font-size: 0.95rem;
+      background: #1e293b;
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+  </style>
+</head>
+<body class="tv-body">
+  <header class="tv-topbar">
+    <div class="brand">
+      <span class="brand-mark">M</span>
+      <div>
+        <span data-facility-name style="font-size:1.25rem;">MediQ Waiting Room Display</span>
+        <span class="brand-sub" id="tv-date-sub">Privacy-Safe Live Token Board</span>
+      </div>
+    </div>
+
+    <div class="tv-controls">
+      <select id="dept-select" class="tv-select">
+        <option value="">All Departments</option>
+      </select>
+      <input id="floor-input" class="tv-select" type="text" placeholder="Filter floor/wing..." style="width:165px;" />
+      <button id="voice-btn" type="button" class="btn btn-ghost btn-sm">Audio: OFF</button>
+      <button id="fs-btn" type="button" class="btn btn-ghost btn-sm">Fullscreen</button>
+      <span class="live-pill">
+        <span id="live-dot" class="live-dot"></span>
+        <span id="live-label">Connecting...</span>
+      </span>
+      <span id="tv-clock" class="tv-clock">--:--:--</span>
+    </div>
+  </header>
+
+  <div id="announce-banner" class="announce-banner"></div>
+
+  <main>
+    <section id="tv-grid" class="tv-grid">
+      <div class="tv-card">Loading live OPD boards...</div>
+    </section>
+
+    <section id="ancillary-section" class="ancillary-bar" style="display:none;">
+      <div style="font-size:0.85rem;text-transform:uppercase;letter-spacing:0.06em;color:#94a3b8;font-weight:700;">
+        Lab &amp; Pharmacy Counter Calls
+      </div>
+      <div id="ancillary-pills" class="ancillary-pills"></div>
+    </section>
+  </main>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    const urlParams = new URLSearchParams(window.location.search);
+    const deptSelect = document.getElementById("dept-select");
+    const floorInput = document.getElementById("floor-input");
+    const voiceBtn = document.getElementById("voice-btn");
+    let audioEnabled = false;
+    let bannerTimer = null;
+
+    if (urlParams.get("floor")) {
+      floorInput.value = urlParams.get("floor");
+    }
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById("tv-clock").textContent = now.toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    voiceBtn.addEventListener("click", () => {
+      audioEnabled = !audioEnabled;
+      voiceBtn.textContent = audioEnabled ? "Audio: ON" : "Audio: OFF";
+      voiceBtn.className = audioEnabled ? "btn btn-primary btn-sm" : "btn btn-ghost btn-sm";
+      if (audioEnabled) {
+        MediQ.playChime();
+      }
+    });
+
+    document.getElementById("fs-btn").addEventListener("click", () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+
+    function announceCall(payload) {
+      if (!payload || !payload.token_number) return;
+      const banner = document.getElementById("announce-banner");
+      banner.textContent = `NOW CALLING: TOKEN ${payload.token_number} — PLEASE PROCEED TO ROOM ${payload.room_number} (${payload.doctor_name})`;
+      banner.style.display = "block";
+      clearTimeout(bannerTimer);
+      bannerTimer = setTimeout(() => {
+        banner.style.display = "none";
+      }, 9000);
+
+      if (audioEnabled) {
+        MediQ.playChime();
+        if ("speechSynthesis" in window) {
+          try {
+            window.speechSynthesis.cancel();
+            const spokenToken = String(payload.token_number).replace("-", " ");
+            const utter = new SpeechSynthesisUtterance(
+              `Token ${spokenToken}, please proceed to room ${payload.room_number}`
+            );
+            utter.rate = 0.95;
+            window.speechSynthesis.speak(utter);
+          } catch {}
+        }
+      }
+    }
+
+    async function loadDepartments() {
+      try {
+        const depts = await MediQ.api("/api/doctors/departments");
+        deptSelect.innerHTML =
+          `<option value="">All Departments</option>` +
+          depts
+            .map((d) => `<option value="${d.id}">${MediQ.escapeHtml(d.name)} (${MediQ.escapeHtml(d.floor_wing)})</option>`)
+            .join("");
+        if (urlParams.get("department_id")) {
+          deptSelect.value = urlParams.get("department_id");
+        }
+      } catch {}
+    }
+
+    async function loadDisplay() {
+      const qs = new URLSearchParams();
+      if (deptSelect.value) qs.set("department_id", deptSelect.value);
+      if (floorInput.value.trim()) qs.set("floor", floorInput.value.trim());
+
+      const data = await MediQ.api(`/api/display?${qs.toString()}`);
+      if (data.facility) {
+        document.querySelectorAll("[data-facility-name]").forEach((el) => {
+          el.textContent = data.facility.facility_name;
+        });
+      }
+      document.getElementById("tv-date-sub").textContent =
+        `OPD Live Board • ${data.booked_date} • Privacy-Safe (Token Numbers Only)`;
+
+      const grid = document.getElementById("tv-grid");
+      const boards = data.boards || [];
+      if (!boards.length) {
+        grid.innerHTML = `<div class="tv-card" style="color:#94a3b8;">No doctors match the current department/floor filter.</div>`;
+      } else {
+        grid.innerHTML = boards
+          .map((b) => {
+            const cur = b.current_token;
+            const cardCls = cur
+              ? cur.status === "called"
+                ? "tv-card tv-card-called"
+                : "tv-card tv-card-consulting"
+              : "tv-card";
+            const statusText = !b.is_available
+              ? `<span class="badge badge-cancelled">OPD PAUSED</span>`
+              : cur
+                ? `<span class="badge badge-${cur.status}">${cur.status === "called" ? "NOW CALLING" : "IN ROOM"}</span>`
+                : `<span class="badge badge-waiting">READY</span>`;
+
+            const upcomingHtml = (b.upcoming_tokens || []).length
+              ? b.upcoming_tokens
+                  .map(
+                    (u) => `
+                  <div class="tv-next-chip">
+                    <div>
+                      <div class="tv-next-num">#${u.queue_position} • ${MediQ.escapeHtml(u.token_number)}</div>
+                      <div class="tv-next-wait">Est. ~${u.estimated_wait_mins} mins</div>
+                    </div>
+                    <span class="badge badge-${u.priority_code}">${MediQ.escapeHtml(u.priority_code)}</span>
+                  </div>
+                `
+                  )
+                  .join("")
+              : `<div style="grid-column:1/-1;color:#64748b;font-size:0.9rem;">No checked-in patients waiting</div>`;
+
+            return `
+              <article class="${cardCls}">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.75rem;">
+                  <div>
+                    <div style="font-size:1.15rem;font-weight:800;color:#fff;">${MediQ.escapeHtml(b.doctor_name)}</div>
+                    <div style="color:#94a3b8;font-size:0.86rem;">
+                      ${MediQ.escapeHtml(b.department_name)} • ${MediQ.escapeHtml(b.floor_wing)}
+                    </div>
+                  </div>
+                  <span class="tv-room-badge">${MediQ.escapeHtml(b.room_number)}</span>
+                </div>
+
+                <div style="margin-top:0.9rem;display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+                  <span style="font-size:0.76rem;text-transform:uppercase;letter-spacing:0.06em;color:#94a3b8;font-weight:700;">
+                    Now Serving
+                  </span>
+                  ${statusText}
+                </div>
+
+                <div class="tv-token-now" style="${cur ? "" : "color:#475569;"}">
+                  ${cur ? MediQ.escapeHtml(cur.token_number) : "—"}
+                </div>
+
+                ${
+                  b.reported_delay_mins > 0
+                    ? `<div style="color:#fbbf24;font-size:0.86rem;font-weight:700;">Delay Notice: +${b.reported_delay_mins} mins behind schedule</div>`
+                    : ""
+                }
+
+                <div style="margin-top:0.75rem;font-size:0.76rem;text-transform:uppercase;letter-spacing:0.06em;color:#94a3b8;font-weight:700;">
+                  Next in Queue
+                </div>
+                <div class="tv-upcoming">${upcomingHtml}</div>
+              </article>
+            `;
+          })
+          .join("");
+      }
+
+      // Lab & Pharmacy Ticker
+      const ancillary = data.ancillary_calls || [];
+      const ancSec = document.getElementById("ancillary-section");
+      if (ancillary.length) {
+        ancSec.style.display = "block";
+        document.getElementById("ancillary-pills").innerHTML = ancillary
+          .map(
+            (h) => `
+          <span class="ancillary-pill">
+            <span>${MediQ.escapeHtml(h.token_number)}</span>
+            <span class="badge badge-${h.care_stage}">${MediQ.escapeHtml(h.care_stage)}</span>
+          </span>
+        `
+          )
+          .join("");
+      } else {
+        ancSec.style.display = "none";
+      }
+    }
+
+    deptSelect.addEventListener("change", loadDisplay);
+    let floorDebounce = null;
+    floorInput.addEventListener("input", () => {
+      clearTimeout(floorDebounce);
+      floorDebounce = setTimeout(loadDisplay, 250);
+    });
+
+    (async () => {
+      await loadDepartments();
+      await loadDisplay();
+      MediQ.connectSSE(async (evtName, payload) => {
+        if (evtName === "token_called") {
+          announceCall(payload);
+        }
+        await loadDisplay();
+      });
+    })();
+  </script>
+</body>
+</html>

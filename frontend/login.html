@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0d9488" />
+  <title>MediQ Enterprise • Sign In</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body class="auth-page">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">M</span>
+      <div>
+        <span data-facility-name>MediQ Enterprise</span>
+        <span class="brand-sub" data-facility-mode>OPD Queue Management</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <a href="/kiosk" class="btn btn-ghost btn-sm">Lobby Kiosk</a>
+      <a href="/display" class="btn btn-ghost btn-sm">Waiting Room TV</a>
+    </div>
+  </header>
+
+  <main class="auth-center">
+    <div class="auth-card">
+      <div class="tabs">
+        <button id="tab-login" class="tab-btn active" type="button">Sign In</button>
+        <button id="tab-register" class="tab-btn" type="button">New Patient</button>
+      </div>
+
+      <div id="auth-error" class="alert alert-error" style="display:none;"></div>
+
+      <!-- Login Form -->
+      <form id="login-form">
+        <div class="form-group">
+          <label for="login-email">Email Address</label>
+          <input id="login-email" class="form-control" type="email" required placeholder="you@mediq.local" />
+        </div>
+        <div class="form-group">
+          <label for="login-password">Password</label>
+          <input id="login-password" class="form-control" type="password" required placeholder="••••••••" />
+        </div>
+        <button id="login-btn" class="btn btn-primary btn-block" type="submit">Sign In to Portal</button>
+
+        <div style="margin-top:1.25rem; padding-top:1rem; border-top:1px solid var(--border);">
+          <div class="muted" style="font-weight:600; font-size:0.78rem; text-transform:uppercase;">
+            Quick Demo Accounts (Click to Autofill)
+          </div>
+          <div class="demo-grid">
+            <button type="button" class="demo-pill" data-email="patient@mediq.local" data-pwd="Patient@123">
+              Patient<span>Arjun Varma</span>
+            </button>
+            <button type="button" class="demo-pill" data-email="reception@mediq.local" data-pwd="Staff@123">
+              Reception<span>Front Desk</span>
+            </button>
+            <button type="button" class="demo-pill" data-email="ananya@mediq.local" data-pwd="Doctor@123">
+              Doctor<span>Dr. Ananya Nair</span>
+            </button>
+            <button type="button" class="demo-pill" data-email="admin@mediq.local" data-pwd="Admin@123">
+              Admin<span>Command Center</span>
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <!-- Patient Registration Form -->
+      <form id="register-form" style="display:none;">
+        <div class="form-group">
+          <label for="reg-name">Full Name</label>
+          <input id="reg-name" class="form-control" type="text" required placeholder="e.g. Latha Menon" />
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="reg-age">Age (60+ = Senior Priority)</label>
+            <input id="reg-age" class="form-control" type="number" min="0" max="120" required placeholder="32" />
+          </div>
+          <div class="form-group">
+            <label for="reg-gender">Gender</label>
+            <select id="reg-gender" class="form-control">
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="reg-phone">Phone Number</label>
+          <input id="reg-phone" class="form-control" type="tel" required placeholder="9876543211" />
+        </div>
+        <div class="form-group">
+          <label for="reg-email">Email Address</label>
+          <input id="reg-email" class="form-control" type="email" required placeholder="latha@example.com" />
+        </div>
+        <div class="form-group">
+          <label for="reg-password">Password (min 6 chars)</label>
+          <input id="reg-password" class="form-control" type="password" minlength="6" required placeholder="Create password" />
+        </div>
+        <button id="reg-btn" class="btn btn-primary btn-block" type="submit">Create Patient Account</button>
+      </form>
+    </div>
+  </main>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    MediQ.loadFacilityConfig();
+
+    const tabLogin = document.getElementById("tab-login");
+    const tabRegister = document.getElementById("tab-register");
+    const loginForm = document.getElementById("login-form");
+    const registerForm = document.getElementById("register-form");
+    const errBox = document.getElementById("auth-error");
+
+    function showError(msg) {
+      errBox.textContent = msg;
+      errBox.style.display = "block";
+    }
+    function clearError() {
+      errBox.style.display = "none";
+    }
+
+    tabLogin.addEventListener("click", () => {
+      clearError();
+      tabLogin.classList.add("active");
+      tabRegister.classList.remove("active");
+      loginForm.style.display = "block";
+      registerForm.style.display = "none";
+    });
+
+    tabRegister.addEventListener("click", () => {
+      clearError();
+      tabRegister.classList.add("active");
+      tabLogin.classList.remove("active");
+      registerForm.style.display = "block";
+      loginForm.style.display = "none";
+    });
+
+    document.querySelectorAll(".demo-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById("login-email").value = btn.dataset.email;
+        document.getElementById("login-password").value = btn.dataset.pwd;
+      });
+    });
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearError();
+      const btn = document.getElementById("login-btn");
+      btn.disabled = true;
+      try {
+        const res = await MediQ.api("/api/auth/login", {
+          method: "POST",
+          body: {
+            email: document.getElementById("login-email").value,
+            password: document.getElementById("login-password").value,
+          },
+        });
+        MediQ.saveSession(res);
+        window.location.href = MediQ.roleHome(res.user.role);
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    registerForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearError();
+      const btn = document.getElementById("reg-btn");
+      btn.disabled = true;
+      try {
+        const res = await MediQ.api("/api/auth/register", {
+          method: "POST",
+          body: {
+            full_name: document.getElementById("reg-name").value,
+            age: Number(document.getElementById("reg-age").value),
+            gender: document.getElementById("reg-gender").value,
+            phone: document.getElementById("reg-phone").value,
+            email: document.getElementById("reg-email").value,
+            password: document.getElementById("reg-password").value,
+          },
+        });
+        MediQ.saveSession(res);
+        window.location.href = "/book";
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

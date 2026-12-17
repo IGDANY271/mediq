@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0d9488" />
+  <title>MediQ • Doctor Consultation Console</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="stylesheet" href="/static/css/style.css" />
+  <style>
+    .console-hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #fff;
+      border: none;
+    }
+    .console-token {
+      font-size: clamp(2.4rem, 5vw, 3.4rem);
+      font-weight: 900;
+      color: #2dd4bf;
+      letter-spacing: 0.03em;
+      line-height: 1.05;
+      margin: 0.35rem 0;
+    }
+    .timer-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      background: rgba(45, 212, 191, 0.16);
+      border: 1px solid rgba(45, 212, 191, 0.45);
+      color: #5eead4;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+    .queue-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.75rem 0.85rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 0.55rem;
+      background: #fff;
+    }
+    .queue-item.first-up {
+      border-color: var(--primary);
+      background: #f0fdfa;
+    }
+    .pos-circle {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--bg);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.88rem;
+      flex-shrink: 0;
+    }
+    .queue-item.first-up .pos-circle {
+      background: var(--primary);
+      color: #fff;
+    }
+    .delay-chip {
+      padding: 0.42rem 0.75rem;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      font-weight: 600;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .delay-chip.active {
+      background: var(--warning-soft);
+      border-color: var(--warning);
+      color: #92400e;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">M</span>
+      <div>
+        <span data-facility-name>MediQ Enterprise</span>
+        <span id="doc-subtitle" class="brand-sub">Doctor OPD Console</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <select id="admin-doc-select" class="form-control" style="display:none;width:auto;padding:0.35rem 0.6rem;font-size:0.84rem;"></select>
+      <span class="live-pill">
+        <span id="live-dot" class="live-dot"></span>
+        <span id="live-label">Connecting...</span>
+      </span>
+      <button id="avail-btn" class="btn btn-success btn-sm" type="button">OPD Open</button>
+      <a href="/display" class="btn btn-ghost btn-sm">TV Board</a>
+      <a id="admin-link" href="/admin" class="btn btn-ghost btn-sm" style="display:none;">Admin</a>
+      <button id="logout-btn" class="btn btn-ghost btn-sm" type="button">Sign Out</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Top KPI Strip -->
+    <section class="grid-4" style="margin-bottom:1.25rem;">
+      <div class="kpi-card">
+        <div class="kpi-label">Waiting (Checked-In)</div>
+        <div class="kpi-value" id="kpi-waiting">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Completed Today</div>
+        <div class="kpi-value" id="kpi-completed" style="color:var(--success);">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Rolling Avg Consult</div>
+        <div class="kpi-value" id="kpi-avg">10m</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Reported Delay</div>
+        <div class="kpi-value" id="kpi-delay" style="color:var(--warning);">0m</div>
+      </div>
+    </section>
+
+    <div class="grid-2" style="align-items:start;">
+      <!-- Left: Active Patient Console + Delay Broadcaster -->
+      <section style="display:flex; flex-direction:column; gap:1.15rem;">
+        <div class="card console-hero" id="active-console">
+          Loading consultation console...
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Broadcast Schedule Delay</h2>
+              <span class="muted">Instantly recalculates patient ETAs and pushes alerts</span>
+            </div>
+          </div>
+          <div class="btn-row" id="delay-presets" style="margin-bottom:0.8rem;">
+            <button type="button" class="delay-chip" data-mins="0">On Time (0m)</button>
+            <button type="button" class="delay-chip" data-mins="10">+10 mins</button>
+            <button type="button" class="delay-chip" data-mins="15">+15 mins</button>
+            <button type="button" class="delay-chip" data-mins="30">+30 mins</button>
+          </div>
+          <form id="custom-delay-form" style="display:flex; gap:0.5rem;">
+            <input id="custom-delay-input" class="form-control" type="number" min="0" max="240" placeholder="Custom minutes (0–240)" />
+            <button class="btn btn-warning" type="submit" style="white-space:nowrap;">Set Delay</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Right: Live Checked-In Queue + Pending / On-Hold -->
+      <section style="display:flex; flex-direction:column; gap:1.15rem;">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Up Next (Priority-Ordered Queue)</h2>
+              <span class="muted" id="streak-hint">Fairness engine active</span>
+            </div>
+            <button id="refresh-btn" class="btn btn-outline btn-sm" type="button">Refresh</button>
+          </div>
+          <div id="waiting-list" class="muted">No checked-in patients waiting.</div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3 class="card-title" style="font-size:0.95rem;margin-bottom:0.6rem;">
+              Pending Check-In (<span id="pending-cnt">0</span>)
+            </h3>
+            <div id="pending-list" class="muted" style="font-size:0.84rem;">None</div>
+          </div>
+          <div class="card">
+            <h3 class="card-title" style="font-size:0.95rem;margin-bottom:0.6rem;">
+              On-Hold / Missed (<span id="hold-cnt">0</span>)
+            </h3>
+            <div id="hold-list" class="muted" style="font-size:0.84rem;">None</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Mobile Sticky Bottom Action Bar -->
+  <div id="mobile-bar" class="mobile-action-bar"></div>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    const user = MediQ.requireAuth(["doctor", "admin"]);
+    let currentDoctorId = user ? user.doctor_id : null;
+    let queueState = null;
+    let timerHandle = null;
+
+    if (user) {
+      document.getElementById("logout-btn").addEventListener("click", MediQ.logout);
+      if (user.role === "admin") {
+        document.getElementById("admin-link").style.display = "inline-flex";
+      }
+    }
+
+    function stopConsultTimer() {
+      if (timerHandle) {
+        clearInterval(timerHandle);
+        timerHandle = null;
+      }
+    }
+
+    function startConsultTimer(startedIso) {
+      stopConsultTimer();
+      const el = document.getElementById("consult-timer");
+      if (!el || !startedIso) return;
+      const startMs = new Date(startedIso).getTime();
+
+      const tick = () => {
+        const elapsedSec = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+        const mm = String(Math.floor(elapsedSec / 60)).padStart(2, "0");
+        const ss = String(elapsedSec % 60).padStart(2, "0");
+        el.textContent = `${mm}:${ss}`;
+      };
+      tick();
+      timerHandle = setInterval(tick, 1000);
+    }
+
+    async function callNext() {
+      try {
+        const res = await MediQ.api(`/api/queue/doctor/${currentDoctorId}/call-next`, { method: "POST" });
+        MediQ.playChime();
+        MediQ.toast(`Called ${res.called_token.token_number} (${res.called_token.patient_name})`, "success");
+        await loadDoctorQueue();
+      } catch (err) {
+        MediQ.toast(err.message, "error");
+      }
+    }
+
+    async function startConsult(tokenId) {
+      try {
+        await MediQ.api(`/api/queue/token/${tokenId}/start`, { method: "POST" });
+        MediQ.toast("Consultation timer started.", "success");
+        await loadDoctorQueue();
+      } catch (err) {
+        MediQ.toast(err.message, "error");
+      }
+    }
+
+    async function completeConsult(tokenId, stage) {
+      const notesEl = document.getElementById("consult-notes");
+      const notes = notesEl ? notesEl.value.trim() : "";
+      try {
+        const res = await MediQ.api(`/api/queue/token/${tokenId}/complete`, {
+          method: "POST",
+          body: { handoff_stage: stage, notes: notes || null },
+        });
+        const label = stage === "completed" ? "Completed" : `Routed to ${stage.toUpperCase()}`;
+        MediQ.toast(`${label} (${res.duration_mins}m • Rolling avg: ${res.rolling_avg_mins}m)`, "success");
+        await loadDoctorQueue();
+      } catch (err) {
+        MediQ.toast(err.message, "error");
+      }
+    }
+
+    async function markNoShow(tokenId) {
+      try {
+        await MediQ.api(`/api/queue/token/${tokenId}/no-show`, { method: "POST" });
+        MediQ.toast("Patient marked On-Hold (No-Show).", "warning");
+        await loadDoctorQueue();
+      } catch (err) {
+        MediQ.toast(err.message, "error");
+      }
+    }
+
+    async function setDelay(mins) {
+      try {
+        await MediQ.api(`/api/queue/doctor/${currentDoctorId}/delay`, {
+          method: "POST",
+          body: { delay_mins: mins },
+        });
+        MediQ.toast(mins > 0 ? `Broadcasted +${mins} min delay` : "Delay cleared (On Time)", "info");
+        await loadDoctorQueue();
+      } catch (err) {
+        MediQ.toast(err.message, "error");
+      }
+    }
+
+    function renderActiveConsole() {
+      stopConsultTimer();
+      const box = document.getElementById("active-console");
+      const mobileBar = document.getElementById("mobile-bar");
+      const active = queueState.active_token;
+      const waiting = queueState.waiting_queue || [];
+      const routingEnabled = queueState.facility && Boolean(queueState.facility.enable_stage_routing);
+
+      if (!active) {
+        const nextUp = waiting[0];
+        box.innerHTML = `
+          <div style="color:#94a3b8;font-size:0.82rem;text-transform:uppercase;font-weight:700;">Room Ready</div>
+          <div style="font-size:1.45rem;font-weight:800;margin:0.4rem 0;">
+            ${nextUp ? `Next Up: ${MediQ.escapeHtml(nextUp.token_number)} — ${MediQ.escapeHtml(nextUp.patient_name)}` : "No Checked-In Patients Waiting"}
+          </div>
+          <div style="color:#cbd5e1;font-size:0.9rem;margin-bottom:1.15rem;">
+            ${nextUp ? `Priority: ${MediQ.escapeHtml(nextUp.priority_code).toUpperCase()} • Age ${nextUp.age ?? "-"}` : "Patients will appear here automatically as soon as they check in."}
+          </div>
+          <button id="call-next-btn" type="button" class="btn btn-primary btn-block" style="padding:0.9rem;font-size:1rem;" ${nextUp ? "" : "disabled"}>
+            Call Next Patient
+          </button>
+        `;
+        mobileBar.innerHTML = `<button id="mob-call-btn" type="button" class="btn btn-primary" ${nextUp ? "" : "disabled"}>Call Next</button>`;
+        document.getElementById("call-next-btn").addEventListener("click", callNext);
+        document.getElementById("mob-call-btn").addEventListener("click", callNext);
+        return;
+      }
+
+      if (active.status === "called") {
+        box.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+            <span class="badge badge-called">CALLED TO ROOM</span>
+            <span class="badge badge-${active.priority_code}">${MediQ.escapeHtml(active.priority_code)}</span>
+          </div>
+          <div class="console-token">${MediQ.escapeHtml(active.token_number)}</div>
+          <div style="font-size:1.2rem;font-weight:700;">${MediQ.escapeHtml(active.patient_name)}</div>
+          <div style="color:#cbd5e1;font-size:0.9rem;margin-bottom:1.1rem;">
+            Age ${active.age ?? "-"} • ${MediQ.escapeHtml(active.gender || "-")} • Phone: ${MediQ.escapeHtml(active.patient_phone)}
+          </div>
+          <div class="btn-row">
+            <button id="start-btn" type="button" class="btn btn-success" style="flex:2;padding:0.85rem;">Start Consultation</button>
+            <button id="noshow-btn" type="button" class="btn btn-warning" style="flex:1;padding:0.85rem;">No-Show</button>
+          </div>
+        `;
+        mobileBar.innerHTML = `
+          <button id="mob-start-btn" type="button" class="btn btn-success">Start Consult</button>
+          <button id="mob-noshow-btn" type="button" class="btn btn-warning">No-Show</button>
+        `;
+        document.getElementById("start-btn").addEventListener("click", () => startConsult(active.id));
+        document.getElementById("mob-start-btn").addEventListener("click", () => startConsult(active.id));
+        document.getElementById("noshow-btn").addEventListener("click", () => markNoShow(active.id));
+        document.getElementById("mob-noshow-btn").addEventListener("click", () => markNoShow(active.id));
+        return;
+      }
+
+      // status === 'consulting'
+      box.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+          <div class="btn-row">
+            <span class="badge badge-consulting">IN CONSULTATION</span>
+            <span class="badge badge-${active.priority_code}">${MediQ.escapeHtml(active.priority_code)}</span>
+          </div>
+          <span class="timer-pill">Elapsed: <span id="consult-timer">00:00</span></span>
+        </div>
+        <div class="console-token">${MediQ.escapeHtml(active.token_number)}</div>
+        <div style="font-size:1.2rem;font-weight:700;">${MediQ.escapeHtml(active.patient_name)}</div>
+        <div style="color:#cbd5e1;font-size:0.9rem;margin-bottom:0.85rem;">
+          Age ${active.age ?? "-"} • ${MediQ.escapeHtml(active.gender || "-")} • Phone: ${MediQ.escapeHtml(active.patient_phone)}
+        </div>
+        <div class="form-group" style="margin-bottom:0.85rem;">
+          <label for="consult-notes" style="color:#cbd5e1;">Optional Clinical / Handoff Notes</label>
+          <textarea id="consult-notes" rows="2" placeholder="e.g. CBC blood test ordered / 5-day prescription"></textarea>
+        </div>
+        <div class="btn-row">
+          <button id="done-btn" type="button" class="btn btn-success" style="flex:1;">Complete Visit</button>
+          ${routingEnabled ? `
+            <button id="lab-btn" type="button" class="btn btn-accent">Route to Lab</button>
+            <button id="pharm-btn" type="button" class="btn btn-purple">Route to Pharmacy</button>
+          ` : ""}
+        </div>
+      `;
+      mobileBar.innerHTML = `<button id="mob-done-btn" type="button" class="btn btn-success">Complete Visit</button>`;
+
+      startConsultTimer(active.started_at);
+      document.getElementById("done-btn").addEventListener("click", () => completeConsult(active.id, "completed"));
+      document.getElementById("mob-done-btn").addEventListener("click", () => completeConsult(active.id, "completed"));
+      if (routingEnabled) {
+        document.getElementById("lab-btn").addEventListener("click", () => completeConsult(active.id, "lab"));
+        document.getElementById("pharm-btn").addEventListener("click", () => completeConsult(active.id, "pharmacy"));
+      }
+    }
+
+    async function loadDoctorQueue() {
+      if (!currentDoctorId) return;
+      queueState = await MediQ.api(`/api/queue/doctor/${currentDoctorId}`);
+      const doc = queueState.doctor;
+
+      document.getElementById("doc-subtitle").textContent =
+        `${doc.name} • ${doc.department_name} (${doc.room_number})`;
+
+      const availBtn = document.getElementById("avail-btn");
+      if (doc.is_available) {
+        availBtn.textContent = "OPD Open";
+        availBtn.className = "btn btn-success btn-sm";
+      } else {
+        availBtn.textContent = "OPD Paused";
+        availBtn.className = "btn btn-danger btn-sm";
+      }
+
+      document.getElementById("kpi-waiting").textContent = String((queueState.waiting_queue || []).length);
+      document.getElementById("kpi-completed").textContent = String(queueState.completed_count || 0);
+      document.getElementById("kpi-avg").textContent = `${doc.rolling_avg_mins}m`;
+      document.getElementById("kpi-delay").textContent = `${doc.reported_delay_mins}m`;
+      document.getElementById("streak-hint").textContent =
+        `Senior streak: ${doc.senior_streak} • Daily cap: ${doc.max_daily_tokens}`;
+
+      document.querySelectorAll(".delay-chip").forEach((c) => {
+        c.classList.toggle("active", Number(c.dataset.mins) === Number(doc.reported_delay_mins));
+      });
+
+      renderActiveConsole();
+
+      const waiting = queueState.waiting_queue || [];
+      const waitingEl = document.getElementById("waiting-list");
+      waitingEl.innerHTML = waiting.length
+        ? waiting.map((t, idx) => `
+            <div class="queue-item ${idx === 0 ? "first-up" : ""}">
+              <div style="display:flex;align-items:center;gap:0.75rem;">
+                <span class="pos-circle">#${t.queue_position}</span>
+                <div>
+                  <div>
+                    <strong>${MediQ.escapeHtml(t.token_number)}</strong> — ${MediQ.escapeHtml(t.patient_name)}
+                    ${t.skip_offset > 0 ? `<span class="badge badge-on_hold" style="margin-left:0.35rem;">Rejoined</span>` : ""}
+                  </div>
+                  <div class="muted" style="font-size:0.8rem;">
+                    Age ${t.age ?? "-"} • Est. Wait ~${t.estimated_wait_mins}m • ${MediQ.escapeHtml(t.booking_type)}
+                  </div>
+                </div>
+              </div>
+              <span class="badge badge-${t.priority_code}">${MediQ.escapeHtml(t.priority_code)}</span>
+            </div>
+          `).join("")
+        : `<div class="muted">No checked-in patients waiting right now.</div>`;
+
+      const pending = queueState.pending_checkin || [];
+      document.getElementById("pending-cnt").textContent = String(pending.length);
+      document.getElementById("pending-list").innerHTML = pending.length
+        ? pending.map((t) => `<div style="margin-bottom:0.3rem;"><strong>${MediQ.escapeHtml(t.token_number)}</strong> — ${MediQ.escapeHtml(t.patient_name)}</div>`).join("")
+        : "None";
+
+      const hold = queueState.on_hold || [];
+      document.getElementById("hold-cnt").textContent = String(hold.length);
+      document.getElementById("hold-list").innerHTML = hold.length
+        ? hold.map((t) => `<div style="margin-bottom:0.3rem;"><strong>${MediQ.escapeHtml(t.token_number)}</strong> — ${MediQ.escapeHtml(t.patient_name)}</div>`).join("")
+        : "None";
+    }
+
+    document.getElementById("avail-btn").addEventListener("click", async () => {
+      if (!queueState) return;
+      const nextState = !queueState.doctor.is_available;
+      try {
+        await MediQ.api(`/api/doctors/${currentDoctorId}/availability`, {
+          method: "PATCH",
+          body: { is_available: nextState },
+        });
+        MediQ.toast(nextState ? "OPD resumed" : "OPD paused for new bookings", "info");
+        await loadDoctorQueue();
+      } catch (err) {
+        MediQ.toast(err.message, "error");
+      }
+    });
+
+    document.querySelectorAll(".delay-chip").forEach((chip) => {
+      chip.addEventListener("click", () => setDelay(Number(chip.dataset.mins)));
+    });
+
+    document.getElementById("custom-delay-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = Number(document.getElementById("custom-delay-input").value);
+      if (Number.isNaN(val) || val < 0) return;
+      setDelay(val);
+      document.getElementById("custom-delay-input").value = "";
+    });
+
+    document.getElementById("refresh-btn").addEventListener("click", loadDoctorQueue);
+
+    if (user) {
+      (async () => {
+        await MediQ.loadFacilityConfig();
+        if (user.role === "admin" || !currentDoctorId) {
+          const docs = await MediQ.api("/api/doctors");
+          const sel = document.getElementById("admin-doc-select");
+          sel.style.display = "inline-block";
+          sel.innerHTML = docs.map((d) => `<option value="${d.id}">${MediQ.escapeHtml(d.name)} (${MediQ.escapeHtml(d.room_number)})</option>`).join("");
+          if (docs.length) {
+            currentDoctorId = docs[0].id;
+            sel.value = String(currentDoctorId);
+          }
+          sel.addEventListener("change", () => {
+            currentDoctorId = Number(sel.value);
+            loadDoctorQueue();
+          });
+        }
+        await loadDoctorQueue();
+        MediQ.connectSSE(() => loadDoctorQueue());
+      })();
+    }
+  </script>
+</body>
+</html>
